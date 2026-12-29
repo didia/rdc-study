@@ -2,6 +2,7 @@
 
 import {randomBytes} from 'crypto';
 import {revalidatePath, updateTag} from 'next/cache';
+import * as Sentry from '@sentry/nextjs';
 import {z} from 'zod';
 
 import {PRICES_TAG} from '../../prices';
@@ -96,10 +97,8 @@ export async function answerAiConsent(input: {client: string; redirect: string; 
 
 // What acts outside the database runs after the claim. Everything else is applied by ai_apply_proposal, which checks and
 // writes in one transaction with the approver's own rights.
-async function execute(kind: string, p: Record<string, any>, id: string | null, via: string): Promise<FormState> {
+async function execute(kind: string, p: Record<string, any>, id: string | null): Promise<FormState> {
   switch (kind) {
-    case 'message':
-      return logContact({id: id!, channel: p.channel, note: p.body.slice(0, 2000)});
     case 'document': {
       const data = new FormData();
       data.set('id', id!);
@@ -114,7 +113,7 @@ async function execute(kind: string, p: Record<string, any>, id: string | null, 
       if (student) return {error: t('admin.ai.content-student')};
       const pull = await openContentPullRequest({
         path: p.path, content: p.source, title: `Contenu : ${p.summary}`, branch: `content/${p.path.split('/').pop().replace('.md', '').slice(0, 50)}-${randomBytes(3).toString('hex')}`,
-        body: `${p.evidence}\n\nPréparé par un assistant (${via}) et relu dans la console. Vérifier chaque date sur la page officielle avant de fusionner.`,
+        body: `${p.evidence}\n\nPréparé par un assistant et relu dans la console. Vérifier chaque date sur la page officielle avant de fusionner.`,
       });
       return {success: pull.url};
     }
@@ -124,6 +123,7 @@ async function execute(kind: string, p: Record<string, any>, id: string | null, 
 }
 
 const APPLY_ERRORS: [string, string][] = [
+  ['Target changed', 'admin.ai.changed'],
   ['currency cannot change', 'admin.payments.currency-locked'], ['reason is required to override', 'admin.payments.override-needs-reason'],
   ['payments_external_ref_uq', 'admin.payments.duplicate'], ['lost reason', 'admin.ai.lost-reason'],
 ];
@@ -145,7 +145,9 @@ export async function decideAiProposal(_prev: FormState, formData: FormData): Pr
   const ctx = await requireStaff('agent');
   const id = uuid.safeParse(formData.get('proposal'));
   if (!id.success) return failed();
-  if (formData.get('decision') !== 'approve') {
+  const decision = formData.get('decision');
+  if (decision === 'done' || decision === 'not-done') return finishAiProposal(ctx, id.data, decision === 'done');
+  if (decision !== 'approve') {
     const {data, error} = await ctx.supabase.rpc('ai_refuse_proposal', {p_id: id.data, p_note: String(formData.get('note') ?? '').slice(0, 500)});
     revalidatePath('/admin/ia/propositions');
     return error || !data ? {error: t('admin.ai.decided')} : {success: t('admin.ai.refused')};
@@ -179,23 +181,44 @@ export async function decideAiProposal(_prev: FormState, formData: FormData): Pr
   }
 
   if (proposal.kind === 'content' && !canProposeContent()) return {error: t('admin.ai.content-not-configured')};
-  const {data, error} = await ctx.supabase.rpc('ai_claim_proposal', {p_id: id.data});
+  // A person may correct a message before sending it: the corrected text is what is kept.
+  const text = formData.get('body');
+  const {data, error} = await ctx.supabase.rpc('ai_claim_proposal', {p_id: id.data, ...(typeof text === 'string' ? {p_body: text} : {})});
   if (error) return failed(error.code);
   const claim = data as {error?: string; kind: string; payload: Record<string, any>; request_id: string | null};
   if (claim.error) return claimError(claim.error);
-  // A person may correct a message before sending it: the history keeps what was really sent.
-  const text = formData.get('body');
-  if (claim.kind === 'message' && typeof text === 'string' && text.trim()) claim.payload.body = text.trim();
+  // A message leaves from the person's own application. Taking it first means that one person sends it, once: the page now
+  // shows them the link, and asks if it was sent.
+  if (claim.kind === 'message') {
+    revalidatePath('/admin/ia/propositions');
+    return {success: t('admin.ai.message-taken')};
+  }
 
   let result: FormState;
   try {
-    result = await execute(claim.kind, claim.payload, claim.request_id, proposal.via);
+    result = await execute(claim.kind, claim.payload, claim.request_id);
   } catch (e) {
-    await ctx.supabase.rpc('ai_close_proposal', {p_id: id.data, p_ok: false, p_result: t('admin.ai.interrupted')});
-    throw e;
+    // Nobody knows how far it went: it stays to be checked, on the same page.
+    Sentry.captureException(e, {tags: {area: 'ai'}});
+    revalidatePath('/admin/ia/propositions');
+    return {error: t('admin.ai.interrupted')};
   }
-  await ctx.supabase.rpc('ai_close_proposal', {p_id: id.data, p_ok: !result?.error, p_result: result?.error ?? result?.success ?? ''});
+  const {data: closed, error: closeError} = await ctx.supabase.rpc('ai_close_proposal', {p_id: id.data, p_ok: !result?.error, p_result: result?.error ?? result?.success ?? ''});
   refreshAfter(claim.kind, claim.request_id);
   if (result?.error) return {error: result.error};
-  return {success: claim.kind === 'message' ? t('admin.ai.message-logged') : claim.kind === 'content' ? t('admin.ai.content-opened', {url: result?.success ?? ''}) : t('admin.ai.applied')};
+  if (closeError || !closed) return {error: t('admin.ai.interrupted')};
+  return {success: claim.kind === 'content' ? t('admin.ai.content-opened', {url: result?.success ?? ''}) : t('admin.ai.applied')};
+}
+
+// A message that was sent or not, or something interrupted: a person says how it ended.
+async function finishAiProposal({supabase}: Awaited<ReturnType<typeof requireStaff>>, id: string, done: boolean): Promise<FormState> {
+  const {data: proposal} = await supabase.from('ai_proposals').select('kind, payload, request_id').eq('id', id).maybeSingle();
+  const {data: closed, error} = await supabase.rpc('ai_close_proposal', {p_id: id, p_ok: done, p_result: t(done ? 'admin.ai.confirmed' : 'admin.ai.not-done')});
+  refreshAfter(proposal?.kind ?? '', proposal?.request_id ?? null);
+  if (error || !proposal || !closed) return error ? failed(error.code) : {error: t('admin.ai.decided')};
+  if (proposal.kind !== 'message' || !done) return {success: t('admin.requests.saved')};
+  // Closed first, so that two clicks cannot write two contacts.
+  const p = proposal.payload as {channel: string; body: string};
+  const logged = await logContact({id: proposal.request_id!, channel: p.channel, note: p.body.slice(0, 2000)});
+  return logged?.error ? {error: t('admin.ai.message-not-logged')} : {success: t('admin.ai.message-logged')};
 }

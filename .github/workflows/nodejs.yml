@@ -58,6 +58,9 @@ jobs:
       - name: pgTAP tests (RLS, triggers, prices)
         run: supabase test db
 
+      - name: Two sessions at the same moment
+        run: for test in supabase/tests/concurrency/*.sh; do bash "$test"; done
+
   e2e:
     name: End-to-end smoke tests (Playwright + local Supabase)
     runs-on: ubuntu-latest

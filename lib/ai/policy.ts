@@ -30,10 +30,12 @@ export function chosenPermissions(chosen: string[], role: string): AiPermission[
   return kept;
 }
 
-/** What an application may ask for: the scopes it named, or everything the role allows. */
+/** What an application may ask for: the scopes it named, or everything the role allows when it named none. */
 export function requestedPermissions(scope: string, role: string): AiPermission[] {
-  const asked = scope.split(/\s+/).filter(isPermission);
+  // offline_access only asks for a refresh token, which every connection gets.
+  const named = scope.split(/\s+/).filter((s) => s && s !== 'offline_access');
+  const asked = named.filter(isPermission);
   const allowed = permissionsForRole(role);
-  if (!asked.length) return allowed;
+  if (!named.length) return allowed;
   return allowed.filter((p) => asked.includes(p) || (p === 'ops.read' && asked.some((a) => NEEDS_READING.includes(a))));
 }

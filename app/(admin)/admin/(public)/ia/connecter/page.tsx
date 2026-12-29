@@ -38,6 +38,8 @@ export default async function ConnectPage({searchParams}: {searchParams: Promise
   const valid = client?.[0] && isAllowedRedirect(target) && redirectMatches(client[0].redirect_uris, target) && one('response_type') === 'code'
     && one('code_challenge_method') === 'S256' && /^[A-Za-z0-9_-]{43}$/.test(one('code_challenge')) && resourceOk(one('resource') || null, await getRequestOrigin());
   if (!valid) return problem('admin.ai.consent-invalid');
+  const requested = requestedPermissions(one('scope'), ctx.profile.role);
+  if (!requested.length) return problem('admin.ai.consent-scope');
 
   const to = receiver(target);
   return (
@@ -48,7 +50,7 @@ export default async function ConnectPage({searchParams}: {searchParams: Promise
       <p>{t('admin.ai.consent-address')} <strong style={{overflowWrap: 'anywhere'}}>{target}</strong></p>
       <AiConsentForm
         request={{client: one('client_id'), redirect: target, challenge: one('code_challenge'), state: one('state')}}
-        options={requestedPermissions(one('scope'), ctx.profile.role).map((code) => ({code, label: PERMISSIONS[code].label, byDefault: PERMISSIONS[code].byDefault}))}
+        options={requested.map((code) => ({code, label: PERMISSIONS[code].label, byDefault: PERMISSIONS[code].byDefault}))}
       />
     </AuthCard>
   );

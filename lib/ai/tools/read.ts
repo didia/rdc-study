@@ -159,7 +159,7 @@ export const readTools = [
       const steps = checklistFor(r.package_slug, listPackages().find((p) => p.slug === r.package_slug)?.services);
       const state = details.delivery_checklist as ChecklistState;
       let payments: unknown;
-      if (ctx.grant.permissions.includes('finance.read')) {
+      if (await ctx.charge('finance.read')) {
         payments = must(await ctx.db.from('payments').select('kind, amount_cents, currency, method, paid_at, voided_at').eq('request_id', r.id).order('paid_at')).map((p) => ({
           kind: kindLabel(p.kind), amount: formatCents(p.amount_cents, p.currency), method: methodLabel(p.method), paid_at: p.paid_at, voided: !!p.voided_at,
         }));
@@ -233,7 +233,7 @@ export const readTools = [
       ]);
       return {
         period, funnel: must(funnel), speed: must(speed)[0] ?? null, losses: must(loss),
-        by: must(by).map((row) => ({...row, label: args.by === 'destination' ? visitorLabel(row.label) : row.label, conversion_percent: rate(row.won, row.total) ?? 'échantillon trop petit (< 10)'})),
+        by: must(by).map((row) => ({...row, label: args.by === 'destination' || args.by === 'origin' ? visitorLabel(row.label) : row.label, conversion_percent: rate(row.won, row.total) ?? 'échantillon trop petit (< 10)'})),
       };
     },
   }),

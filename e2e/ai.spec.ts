@@ -152,7 +152,14 @@ test('a proposal changes nothing until a person approves it', async ({page, requ
 
   await page.goto('/admin/ia/propositions');
   const card = page.locator(`[id="${message.data.proposal}"]`);
-  await expect(card.getByRole('link', {name: /WhatsApp/})).toHaveAttribute('href', new RegExp(`wa\\.me/${student.phone.slice(1)}`));
+  // The link that sends it appears only once a person has taken the message.
+  await expect(card.getByRole('link', {name: /WhatsApp/})).toHaveCount(0);
+  await card.getByRole('textbox').fill('Bonjour Mireille, texte relu');
+  await card.getByRole('button', {name: 'Approuver pour l’envoyer'}).click();
+  const toFinish = page.getByRole('region', {name: 'À terminer'});
+  await expect(toFinish.getByRole('link', {name: /WhatsApp/})).toHaveAttribute('href', new RegExp(`wa\\.me/${student.phone.slice(1)}\\?text=.*relu`));
+  await toFinish.getByRole('button', {name: 'Je l’ai envoyé'}).click();
+  await expect.poll(async () => (await service.from('request_events').select('body').eq('type', 'contact_attempt').like('body', '%texte relu%')).data?.length).toBe(1);
   const closing = page.locator(`[id="${again.data.proposal}"]`);
   await expect(closing).toContainText('Échec');
   await closing.getByRole('button', {name: 'Approuver'}).click();

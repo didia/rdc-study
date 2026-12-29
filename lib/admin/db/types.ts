@@ -1181,7 +1181,10 @@ export type Database = {
         Args: { p_permissions: string[]; p_staff: string }
         Returns: undefined
       }
-      ai_claim_proposal: { Args: { p_id: string }; Returns: Json }
+      ai_claim_proposal: {
+        Args: { p_body?: string; p_id: string }
+        Returns: Json
+      }
       ai_cleanup: { Args: never; Returns: undefined }
       ai_client_duplicates: {
         Args: never
@@ -1202,7 +1205,7 @@ export type Database = {
       }
       ai_close_proposal: {
         Args: { p_id: string; p_ok: boolean; p_result?: string }
-        Returns: undefined
+        Returns: boolean
       }
       ai_contact: {
         Args: { p_request: string }
@@ -1229,6 +1232,7 @@ export type Database = {
         Args: { p_hash: string; p_name: string; p_permissions: string[] }
         Returns: string
       }
+      ai_database_kind: { Args: { p_kind: string }; Returns: boolean }
       ai_exchange_code: {
         Args: {
           p_access: string
@@ -1277,6 +1281,7 @@ export type Database = {
         Args: { p_id: string; p_note?: string }
         Returns: boolean
       }
+      ai_request_version: { Args: { p_request: string }; Returns: string }
       ai_require_person: { Args: { p_admin?: boolean }; Returns: string }
       ai_revoke: { Args: { p_grant: string }; Returns: boolean }
       ai_set_access: {

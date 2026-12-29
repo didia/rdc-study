@@ -40,7 +40,16 @@ export async function callTool(definition: Tool, args: unknown, grant: AiGrant, 
   if (!start.id) return text(start.error === 'limit' ? 'Limite du jour atteinte pour ce type d’action.' : 'Refusé : cette connexion n’a pas ce droit.', true);
 
   let requestId: string | undefined;
-  const context: ToolContext = {grant, service, baseUrl, db: createAiClient(grant.staff_id, grant.grant_id), about: (id) => (requestId = id)};
+  const context: ToolContext = {
+    grant, service, baseUrl, db: createAiClient(grant.staff_id, grant.grant_id), about: (id) => (requestId = id),
+    charge: async (permission) => {
+      if (!grant.permissions.includes(permission)) return false;
+      const {data} = await service.rpc('ai_begin', {p_grant: grant.grant_id, p_tool: definition.name, p_permission: permission, p_limit: PERMISSIONS[permission].limit});
+      const id = (data as {id?: number} | null)?.id;
+      if (id) await service.rpc('ai_finish', {p_id: id, p_outcome: 'ok'});
+      return !!id;
+    },
+  };
   const finish = async (outcome: 'ok' | 'refused' | 'error') => {
     await service.rpc('ai_finish', {p_id: start.id!, p_outcome: outcome, ...(requestId ? {p_request: requestId} : {})});
   };

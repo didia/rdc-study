@@ -25,7 +25,7 @@
     "smoke": "node scripts/smoke.mjs",
     "db:test": "supabase test db",
     "db:lint": "supabase db lint --level warning",
-    "db:test:concurrency": "bash supabase/tests/concurrency/last-admin.sh && bash supabase/tests/concurrency/merge-clients.sh",
+    "db:test:concurrency": "bash supabase/tests/concurrency/last-admin.sh && bash supabase/tests/concurrency/merge-clients.sh && bash supabase/tests/concurrency/ai-access.sh",
     "test:e2e": "playwright test"
   },
   "dependencies": {

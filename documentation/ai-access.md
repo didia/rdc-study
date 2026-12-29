@@ -25,8 +25,9 @@ Protocol). Plan and reasons: `specs/todo/ai-first-2027.md`.
    `ai_apply_proposal` does it in **one transaction**: lock the target, compare it with the version the assistant saw, apply,
    close. If someone changed the target in between, nothing happens and the proposal must be prepared again. The values shown
    as "before" are read by the database, never supplied by the assistant.
-   Messages, generated documents and content leave the database, so they are claimed first, run, then closed. If one stops
-   half way it stays "running" for 15 minutes, then the page asks a person to check before closing it.
+   Messages, generated documents and content end outside the database, so a person takes them first. The WhatsApp or e-mail
+   link appears only then, for the person who took it, who says afterwards whether it was sent. Something interrupted stays
+   under "À terminer" and blocks a second one until a person says how it ended.
 6. Content proposed by an assistant stays **private** in the proposal. The public GitHub pull request is opened only when a
    person approves, after a check that it names no client.
 7. An assistant sees and withdraws only the proposals of its own connection.
@@ -64,4 +65,4 @@ does not recognise. The same masking is applied to the names and countries visit
 
 ## Testing
 
-`npm run db:test` (lock and attacks), `npm run test:e2e` (connect, read, act, approve, OAuth, cut).
+`npm run db:test` (lock and attacks), `npm run db:test:concurrency` (two people or connections at the same moment), `npm run test:e2e` (connect, read, act, approve, OAuth, cut).

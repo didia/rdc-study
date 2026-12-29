@@ -121,27 +121,50 @@ export type MessageTarget = {channel: 'whatsapp' | 'email'; phoneE164: string | 
 export function AiDecisionForm({proposalId, message, body, canApprove, outdated}: {proposalId: string; message?: MessageTarget; body?: string; canApprove: boolean; outdated?: boolean}) {
   const [state, action, pending] = useActionState(decideAiProposal, undefined);
   const [text, setText] = useState(body ?? '');
-  const href = !message ? null : message.channel === 'email'
-    ? message.email && `mailto:${message.email}?subject=${encodeURIComponent(`RDC Études – ${message.reference}`)}&body=${encodeURIComponent(text)}`
-    : message.phoneE164 && `https://wa.me/${message.phoneE164.replace('+', '')}?text=${encodeURIComponent(text)}`;
+  const contact = message && (message.channel === 'email' ? message.email : message.phoneE164);
   if (state?.success) return <Feedback state={state} />;
   return (
     <form action={action} className={styles.form}>
       <input type="hidden" name="proposal" value={proposalId} />
       {message && (
         <div className={styles.field}>
-          <label htmlFor={`body-${proposalId}`}>{t('admin.ai.message-to', {name: message.clientName, contact: (message.channel === 'email' ? message.email : message.phoneE164) ?? '—'})}</label>
-          <textarea id={`body-${proposalId}`} name="body" rows={6} value={text} onChange={(e) => setText(e.target.value)} className={styles.textarea} />
-          {href
-            ? <div><a href={href} target="_blank" rel="noreferrer" className={styles.button}>{t(message.channel === 'email' ? 'admin.contact.open-email' : 'admin.contact.open-whatsapp')} ↗</a></div>
-            : <p className={styles.alertInfo}>{t('admin.ai.no-contact')}</p>}
+          <label htmlFor={`body-${proposalId}`}>{t('admin.ai.message-to', {name: message.clientName, contact: contact || '—'})}</label>
+          <textarea id={`body-${proposalId}`} name="body" rows={6} required maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} className={styles.textarea} />
+          {!contact && <p className={styles.alertInfo}>{t('admin.ai.no-contact')}</p>}
         </div>
       )}
       <Feedback state={state} />
       {!canApprove && !outdated && <p className={styles.alertInfo}>{t('admin.ai.admin-only')}</p>}
       <div className={styles.headerActions}>
-        <button type="submit" name="decision" value="approve" className={message ? styles.buttonSecondary : styles.button} disabled={pending || !canApprove || outdated}>{t(message ? 'admin.ai.mark-sent' : 'admin.ai.approve')}</button>
-        <button type="submit" name="decision" value="refuse" className={styles.buttonSecondary} disabled={pending}>{t('admin.ai.refuse')}</button>
+        <button type="submit" name="decision" value="approve" className={styles.button} disabled={pending || !canApprove || outdated || (!!message && !contact)}>{t(message ? 'admin.ai.approve-message' : 'admin.ai.approve')}</button>
+        <button type="submit" name="decision" value="refuse" formNoValidate className={styles.buttonSecondary} disabled={pending}>{t('admin.ai.refuse')}</button>
+      </div>
+    </form>
+  );
+}
+
+// Approved, but it ends outside the console: a message to send, or something that was interrupted.
+export function AiFinishForm({proposalId, message, body}: {proposalId: string; message?: MessageTarget; body?: string}) {
+  const [state, action, pending] = useActionState(decideAiProposal, undefined);
+  const href = !message ? null : message.channel === 'email'
+    ? message.email && `mailto:${message.email}?subject=${encodeURIComponent(`RDC Études – ${message.reference}`)}&body=${encodeURIComponent(body ?? '')}`
+    : message.phoneE164 && `https://wa.me/${message.phoneE164.replace('+', '')}?text=${encodeURIComponent(body ?? '')}`;
+  if (state?.success) return <Feedback state={state} />;
+  return (
+    <form action={action} className={styles.form}>
+      <input type="hidden" name="proposal" value={proposalId} />
+      {message
+        ? <>
+            <p className={styles.message} style={{whiteSpace: 'pre-wrap'}}>{body}</p>
+            {href
+              ? <div><a href={href} target="_blank" rel="noreferrer" className={styles.button}>{t(message.channel === 'email' ? 'admin.contact.open-email' : 'admin.contact.open-whatsapp')} ↗</a></div>
+              : <p className={styles.alertInfo}>{t('admin.ai.no-contact')}</p>}
+          </>
+        : <p className={styles.alertInfo}>{t('admin.ai.check-first')}</p>}
+      <Feedback state={state} />
+      <div className={styles.headerActions}>
+        <button type="submit" name="decision" value="done" className={styles.buttonSecondary} disabled={pending}>{t(message ? 'admin.ai.mark-sent' : 'admin.ai.mark-done')}</button>
+        <button type="submit" name="decision" value="not-done" className={styles.buttonSecondary} disabled={pending}>{t(message ? 'admin.ai.mark-not-sent' : 'admin.ai.mark-not-done')}</button>
       </div>
     </form>
   );

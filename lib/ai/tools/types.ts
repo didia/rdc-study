@@ -15,6 +15,8 @@ export type ToolContext = {
   baseUrl: string;
   /** Request the call is about, for the journal. */
   about: (requestId: string) => void;
+  /** Counts a second permission used by the same call. False when the connection lacks it or its daily limit is reached. */
+  charge: (permission: AiPermission) => Promise<boolean>;
 };
 
 /** Message shown to the assistant as is. Anything else thrown becomes a generic error. */

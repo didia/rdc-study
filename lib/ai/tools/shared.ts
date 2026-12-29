@@ -15,6 +15,9 @@ export type AiRequest = {
   client: {id: string; first_name: string; last_name: string; origin_country: string | null} | null;
 };
 
+/** A request with its version, read first: whatever changes after that refuses the proposal. */
+export type SeenRequest = AiRequest & {version: string};
+
 export const requestArg = z.string().trim().min(3).max(40).describe('Référence (RDC-2026-0001) ou identifiant de la demande');
 
 export function must<T>({data, error}: {data: T; error: {message: string} | null}): NonNullable<T> {
@@ -31,6 +34,12 @@ export async function findRequest(ctx: ToolContext, value: string): Promise<AiRe
   const request = data as unknown as AiRequest;
   ctx.about(request.id);
   return request;
+}
+
+export async function seeRequest(ctx: ToolContext, value: string): Promise<SeenRequest> {
+  const {id} = await findRequest(ctx, value);
+  const version = must(await ctx.db.rpc('ai_request_version', {p_request: id}));
+  return {...(await findRequest(ctx, id)), version};
 }
 
 export const requestLink = (ctx: ToolContext, id: string) => `${ctx.baseUrl}/admin/demandes/${id}`;

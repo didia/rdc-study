@@ -19,18 +19,24 @@ export const DATABASE_KINDS: ProposalKind[] = ['close', 'agreed_price', 'payment
 
 export type ProposalLine = {label: string; before?: string; after: string};
 
-export function describeProposal(kind: string, p: Record<string, any>): ProposalLine[] {
+/** What the page read just now, for effects that the assistant's text does not carry. */
+export type ProposalContext = {followUp?: {before: string; after: string}; payments?: string[]; contract?: {client: string; package: string; price: string; deposit: string; template: string}};
+
+export function describeProposal(kind: string, p: Record<string, any>, now: ProposalContext = {}): ProposalLine[] {
   switch (kind) {
     case 'message':
       return [{label: 'Canal', after: p.channel === 'email' ? 'E-mail' : 'WhatsApp'}];
     case 'close':
-      return [{label: 'Statut', before: p.before_label, after: p.status_label}, ...(p.lost_reason_label ? [{label: 'Motif de perte', after: p.lost_reason_label}] : []), ...(p.note ? [{label: 'Raison notée', after: p.note}] : [])];
+      return [{label: 'Statut', before: p.before_label, after: p.status_label}, ...(p.lost_reason_label ? [{label: 'Motif de perte', after: p.lost_reason_label}] : []), ...(p.note ? [{label: 'Raison notée', after: p.note}] : []),
+        ...(now.followUp ? [{label: 'Prochaine relance', ...now.followUp}] : [])];
     case 'agreed_price':
       return [{label: 'Prix convenu', before: p.before_label, after: p.after_label}, {label: 'Raison notée', after: p.note}];
     case 'payment':
       return [
         {label: 'Paiement', after: `${kindLabel(p.kind)} de ${formatCents(p.amount_cents, p.currency)}`}, {label: 'Moyen', after: methodLabel(p.method)}, {label: 'Date', after: p.paid_at},
         ...(p.external_ref ? [{label: 'Référence', after: p.external_ref}] : []), ...(p.note ? [{label: 'Note', after: p.note}] : []),
+        // The person who decides is the last chance to see that it is already there.
+        ...(now.payments ? [{label: 'Paiements déjà enregistrés', after: now.payments.join('\n') || 'Aucun'}] : []),
       ];
     case 'price':
       return [{label: `${p.service_label}, ${scopeLabel(p.scope, packageLabel)}`, before: p.before_cents == null ? 'aucun' : formatCents(p.before_cents), after: formatCents(p.amount_cents)}, {label: 'Raison notée', after: p.note}];
@@ -43,7 +49,8 @@ export function describeProposal(kind: string, p: Record<string, any>): Proposal
     case 'client_merge':
       return [{label: 'Fiche gardée', after: p.keep_name}, {label: 'Fiche supprimée (ses demandes sont déplacées)', after: p.drop_name}];
     case 'document':
-      return [{label: 'Document', after: p.type === 'receipt' ? `Reçu du ${p.payment_label}` : 'Contrat, avec le prix convenu actuel'}];
+      return [{label: 'Document', after: p.type === 'receipt' ? `Reçu du ${p.payment_label}` : 'Contrat'},
+        ...(p.type !== 'receipt' && now.contract ? [{label: 'Client', after: now.contract.client}, {label: 'Service', after: now.contract.package}, {label: 'Prix', after: now.contract.price}, {label: 'Acompte', after: now.contract.deposit}, {label: 'Modèle', after: now.contract.template}] : [])];
     case 'content':
       // Everything below becomes public as soon as a person approves: the repository is open.
       return [

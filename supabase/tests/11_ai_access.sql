@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(88);
+select plan(99);
 
 -- ---------------------------------------------------------------------------
 -- 1. The exact list of what an assistant can reach. If this test fails, a migration opened something: check that it is
@@ -16,7 +16,7 @@ select is(
 select is(
   (select string_agg(p.proname, ' ' order by p.proname) from pg_proc p
     where p.pronamespace = 'public'::regnamespace and p.prorettype <> 'trigger'::regtype and has_function_privilege('ai_assistant', p.oid, 'execute')),
-  'ai_can ai_client_duplicates ai_contact ai_grant_id ai_propose ai_staff_id ai_tick_step ai_waiting ai_withdraw fn_conversion_by fn_funnel fn_loss_analysis '
+  'ai_can ai_client_duplicates ai_contact ai_grant_id ai_propose ai_request_version ai_staff_id ai_tick_step ai_waiting ai_withdraw fn_conversion_by fn_funnel fn_loss_analysis '
   'fn_outstanding fn_revenue_by fn_speed reached_status', 'functions open to assistants');
 select is(
   (select string_agg(column_name, ' ' order by column_name) from information_schema.column_privileges
@@ -166,7 +166,7 @@ select throws_ok($$update public.service_requests set assigned_to = '00000000-00
 select throws_ok($$insert into public.request_events (request_id, type, body, actor_id) values ('00000000-0000-0000-0000-0000000000d1', 'payment', 'x', '00000000-0000-0000-0000-0000000000b1')$$, '42501', null, 'cannot write a false payment in the history');
 select throws_ok($$insert into public.request_events (request_id, type, body, actor_id) values ('00000000-0000-0000-0000-0000000000d1', 'note', 'x', '00000000-0000-0000-0000-0000000000b2')$$, '42501', null, 'cannot write in the name of someone else');
 select lives_ok($$insert into public.request_events (request_id, type, body, actor_id) values ('00000000-0000-0000-0000-0000000000d1', 'note', 'by assistant', '00000000-0000-0000-0000-0000000000b1')$$, 'adds a note');
-select set_config('t.p', public.ai_propose('close', '{"status":"lost_failed"}', 'no answer', '00000000-0000-0000-0000-0000000000d1', (select updated_at from public.service_requests where id = '00000000-0000-0000-0000-0000000000d1'))::text, true);
+select set_config('t.p', public.ai_propose('message', '{"channel":"whatsapp","body":"Bonjour"}', 'no answer', '00000000-0000-0000-0000-0000000000d1', public.ai_request_version('00000000-0000-0000-0000-0000000000d1'))::text, true);
 reset role;
 select is((select string_agg(distinct via, ',') from public.request_events where request_id = '00000000-0000-0000-0000-0000000000d1' and type in ('note', 'status_change')),
   'Claude Code', 'history says it came from the assistant, for its notes and its status changes');
@@ -178,16 +178,24 @@ select pg_temp.person('00000000-0000-0000-0000-0000000000b2');
 select is(public.ai_claim_proposal(current_setting('t.p')::uuid) ->> 'error', 'missing', 'someone else''s proposal is not visible to a staff agent');
 reset role;
 select pg_temp.person('00000000-0000-0000-0000-0000000000b1');
-select is(public.ai_claim_proposal(current_setting('t.p')::uuid) ->> 'kind', 'close', 'the person approves');
+select is(public.ai_claim_proposal(current_setting('t.p')::uuid, 'Bonjour Test') -> 'payload' ->> 'body', 'Bonjour Test', 'the person approves the message, as corrected');
 select is(public.ai_claim_proposal(current_setting('t.p')::uuid) ->> 'error', 'decided', 'a second click does nothing');
 reset role;
-update public.ai_proposals set status = 'done' where id = current_setting('t.p')::uuid;
+update public.ai_proposals set decided_at = now() - interval '3 days' where id = current_setting('t.p')::uuid;
 select pg_temp.assistant('00000000-0000-0000-0000-0000000000b1', current_setting('t.g')::uuid);
-select set_config('t.p2', public.ai_propose('close', '{"status":"lost_failed"}', 'no answer', '00000000-0000-0000-0000-0000000000d1', (select updated_at from public.service_requests where id = '00000000-0000-0000-0000-0000000000d1'))::text, true);
+select throws_like($$select public.ai_propose('message', '{"channel":"whatsapp","body":"Again"}', 'twice', '00000000-0000-0000-0000-0000000000d1', public.ai_request_version('00000000-0000-0000-0000-0000000000d1'))$$, 'Already waiting%', 'a message taken but never confirmed still blocks a second one');
+reset role;
+select pg_temp.person('00000000-0000-0000-0000-0000000000b1');
+select is(public.ai_close_proposal(current_setting('t.p')::uuid, true, 'sent'), true, 'the person says it was sent');
+select is(public.ai_close_proposal(current_setting('t.p')::uuid, true, 'sent'), false, 'once');
+reset role;
+select pg_temp.assistant('00000000-0000-0000-0000-0000000000b1', current_setting('t.g')::uuid);
+select set_config('t.p2', public.ai_propose('close', '{"status":"lost_failed"}', 'no answer', '00000000-0000-0000-0000-0000000000d1', public.ai_request_version('00000000-0000-0000-0000-0000000000d1'))::text, true);
 reset role;
 update public.ai_proposals set target_version = 'older' where id = current_setting('t.p2')::uuid;
 select pg_temp.person('00000000-0000-0000-0000-0000000000b1');
-select is(public.ai_claim_proposal(current_setting('t.p2')::uuid) ->> 'error', 'changed', 'void when the request changed since');
+select throws_ok($$select public.ai_claim_proposal(current_setting('t.p2')::uuid)$$, '42501', null, 'what the database applies cannot be taken without being applied');
+select is(public.ai_apply_proposal(current_setting('t.p2')::uuid) ->> 'error', 'changed', 'void when the request changed since');
 reset role;
 
 -- ---------------------------------------------------------------------------
@@ -201,8 +209,8 @@ insert into public.clients (id, first_name, last_name, updated_at) values
 insert into public.message_templates (code, label, channel, body_fr, is_active, updated_at) values ('review_test', 'Before', 'whatsapp', 'Bonjour', true, now() - interval '1 day');
 
 select pg_temp.assistant('00000000-0000-0000-0000-0000000000b1', current_setting('t.g')::uuid);
-select throws_ok($$select public.ai_propose('close', '{}', 'stale read', '00000000-0000-0000-0000-0000000000d1', now() - interval '3 days')$$, 'P0001', 'Target changed', 'refused when the assistant read an older version');
-select set_config('t.pay', public.ai_propose('payment', '{"kind":"deposit","amount_cents":5000,"currency":"USD","method":"cash_office","paid_at":"2026-12-01"}', 'cash received', '00000000-0000-0000-0000-0000000000d1', (select updated_at from public.service_requests where id = '00000000-0000-0000-0000-0000000000d1'))::text, true);
+select throws_ok($$select public.ai_propose('close', '{}', 'stale read', '00000000-0000-0000-0000-0000000000d1', 'older')$$, 'P0001', 'Target changed', 'refused when the assistant read an older version');
+select set_config('t.pay', public.ai_propose('payment', '{"kind":"deposit","amount_cents":5000,"currency":"USD","method":"cash_office","paid_at":"2026-12-01"}', 'cash received', '00000000-0000-0000-0000-0000000000d1', public.ai_request_version('00000000-0000-0000-0000-0000000000d1'))::text, true);
 select set_config('t.merge', public.ai_propose('client_merge', '{"keep":"00000000-0000-0000-0000-0000000000CA","drop":"00000000-0000-0000-0000-0000000000CB","drop_name":"forged"}', 'same person')::text, true);
 select set_config('t.tpl', public.ai_propose('template', '{"code":"review_test","label":"After","channel":"whatsapp","body":"Bonjour à vous"}', 'clearer')::text, true);
 select throws_ok($$select public.ai_propose('client_merge', '{"keep":"00000000-0000-0000-0000-0000000000cb","drop":"00000000-0000-0000-0000-0000000000ca"}', 'other way round')$$, 'P0001', null, 'one waiting merge per pair, in any order');
@@ -229,14 +237,14 @@ reset role;
 
 -- An approval that fails writes nothing and still waits; then it is applied once.
 select pg_temp.assistant('00000000-0000-0000-0000-0000000000b1', current_setting('t.g')::uuid);
-select set_config('t.bad', public.ai_propose('close', '{"status":"lost_failed","lost_reason":"nope"}', 'bad reason', '00000000-0000-0000-0000-0000000000d1', (select updated_at from public.service_requests where id = '00000000-0000-0000-0000-0000000000d1'))::text, true);
+select set_config('t.bad', public.ai_propose('close', '{"status":"lost_failed","lost_reason":"nope"}', 'bad reason', '00000000-0000-0000-0000-0000000000d1', public.ai_request_version('00000000-0000-0000-0000-0000000000d1'))::text, true);
 reset role;
 update public.ai_proposals set target_version = 'older' where id = current_setting('t.bad')::uuid;
 select pg_temp.assistant('00000000-0000-0000-0000-0000000000b1', current_setting('t.g')::uuid);
 select set_config('t.old', current_setting('t.bad'), true);
-select set_config('t.bad', public.ai_propose('close', '{"status":"lost_failed","lost_reason":"nope"}', 'read again', '00000000-0000-0000-0000-0000000000d1', (select updated_at from public.service_requests where id = '00000000-0000-0000-0000-0000000000d1'))::text, true);
+select set_config('t.bad', public.ai_propose('close', '{"status":"lost_failed","lost_reason":"nope"}', 'read again', '00000000-0000-0000-0000-0000000000d1', public.ai_request_version('00000000-0000-0000-0000-0000000000d1'))::text, true);
 select is((select status from public.ai_proposals where id = current_setting('t.old')::uuid), 'void', 'a new proposal replaces an outdated one');
-select set_config('t.pay2', public.ai_propose('payment', '{"kind":"balance","amount_cents":700,"currency":"USD","method":"cash_office","paid_at":"2026-12-02"}', 'cash received', '00000000-0000-0000-0000-0000000000d1', (select updated_at from public.service_requests where id = '00000000-0000-0000-0000-0000000000d1'))::text, true);
+select set_config('t.pay2', public.ai_propose('payment', '{"kind":"balance","amount_cents":700,"currency":"USD","method":"cash_office","paid_at":"2026-12-02"}', 'cash received', '00000000-0000-0000-0000-0000000000d1', public.ai_request_version('00000000-0000-0000-0000-0000000000d1'))::text, true);
 reset role;
 select pg_temp.person('00000000-0000-0000-0000-0000000000b1');
 select throws_ok($$select public.ai_apply_proposal(current_setting('t.bad')::uuid)$$, 'P0001', null, 'an invalid reason is refused');
@@ -266,6 +274,33 @@ select isnt(public.ai_exchange_code(repeat('2', 64), 'client-review-1', 'https:/
 select is((select count(*)::int from public.ai_grants where client_id = 'client-review-1' and revoked_at is null), 1, 'but only one connection stays alive');
 delete from public.ai_access where staff_id = '00000000-0000-0000-0000-0000000000b2';
 select is(public.ai_exchange_code(repeat('3', 64), 'client-review-1', 'https://app.example/cb', 'c', repeat('8', 64), repeat('9', 64)), null, 'a code given before access was removed is worth nothing');
+
+-- The re-check (2026-12-29). A payment recorded between the assistant's reading and its proposal:
+select pg_temp.assistant('00000000-0000-0000-0000-0000000000b1', current_setting('t.g')::uuid);
+select set_config('t.seen', public.ai_request_version('00000000-0000-0000-0000-0000000000d1'), true);
+reset role;
+insert into public.payments (request_id, kind, amount_cents, method, paid_at) values ('00000000-0000-0000-0000-0000000000d1', 'balance', 900, 'cash_office', now());
+select pg_temp.assistant('00000000-0000-0000-0000-0000000000b1', current_setting('t.g')::uuid);
+select throws_ok($$select public.ai_propose('payment', '{"kind":"balance","amount_cents":900,"currency":"USD","method":"cash_office","paid_at":"2026-12-02"}', 'cash', '00000000-0000-0000-0000-0000000000d1', current_setting('t.seen'))$$, 'P0001', 'Target changed', 'refused: the payment arrived meanwhile');
+-- A request created for the donor after the proposal, and a price created after it.
+select set_config('t.merge2', public.ai_propose('client_merge', '{"keep":"00000000-0000-0000-0000-0000000000ca","drop":"00000000-0000-0000-0000-0000000000cb"}', 'same person')::text, true);
+select set_config('t.price', public.ai_propose('price', '{"service":"assistance","scope":"pkg:test/race","amount_cents":100,"note":"new price"}', 'new')::text, true);
+reset role;
+insert into public.service_requests (client_id, service_type, source) values ('00000000-0000-0000-0000-0000000000cb', 'assistance', 'manual');
+select pg_temp.person('00000000-0000-0000-0000-0000000000b1');
+select is(public.ai_apply_proposal(current_setting('t.merge2')::uuid) ->> 'error', 'changed', 'a request created meanwhile voids the merge');
+select is(public.ai_apply_proposal(current_setting('t.price')::uuid) ->> 'kind', 'price', 'a new price is created');
+reset role;
+select is((select amount_cents from public.service_prices where scope = 'pkg:test/race'), 100, 'as proposed');
+-- Another connection of the same person learns that one waits, not which one.
+select pg_temp.assistant('00000000-0000-0000-0000-0000000000b1', current_setting('t.g')::uuid);
+select public.ai_propose('template', '{"code":"review_test","label":"After","channel":"whatsapp","body":"Bonjour encore"}', 'clearer');
+reset role;
+select pg_temp.assistant('00000000-0000-0000-0000-0000000000b1', current_setting('t.g2')::uuid);
+select throws_ok($$select public.ai_propose('template', '{"code":"review_test","label":"After","channel":"whatsapp","body":"Bonjour encore"}', 'clearer')$$, 'P0001', 'Already waiting: elsewhere', 'the identifier stays with its connection');
+reset role;
+select is(public.ai_mentions_client(array[]::text[], array['0810000001']), true, 'a local number is recognised');
+select is(public.ai_mentions_client(array[]::text[], array['2430810000001']), true, 'and one with its (0)');
 alter table public.clients enable trigger clients_set_updated_at;
 
 -- ---------------------------------------------------------------------------

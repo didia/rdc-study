@@ -8,7 +8,7 @@ import {defaultPaymentInstructions, officeAddress, PLACEHOLDERS, renderTemplate}
 import {serviceLabel} from '@/lib/admin/vocab';
 import type {ProposalKind} from '../proposals';
 import {maskContacts, visitorLabel} from '../text';
-import {clientName, findRequest, must, requestArg, statusMap, type AiRequest} from './shared';
+import {clientName, must, requestArg, seeRequest, statusMap, type SeenRequest} from './shared';
 import {tool, ToolError, type ToolContext} from './types';
 
 // Level 2: nothing changes until a person approves on /admin/ia/propositions.
@@ -16,13 +16,14 @@ const why = z.string().trim().min(3).max(1000).describe('Pourquoi, avec les fait
 const noted = z.string().trim().min(3).max(300).describe('Raison enregistrée dans l’historique');
 const amount = z.string().max(20).describe('Montant, par exemple « 450 » ou « 450,50 »');
 
-export async function propose(ctx: ToolContext, kind: ProposalKind, payload: Record<string, unknown>, reason: string, request?: AiRequest) {
-  const {data, error} = await ctx.db.rpc('ai_propose', {p_kind: kind, p_payload: payload as any, p_reason: reason, ...(request ? {p_request: request.id, p_seen: request.updated_at} : {})});
+export async function propose(ctx: ToolContext, kind: ProposalKind, payload: Record<string, unknown>, reason: string, request?: SeenRequest) {
+  const {data, error} = await ctx.db.rpc('ai_propose', {p_kind: kind, p_payload: payload as any, p_reason: reason, ...(request ? {p_request: request.id, p_seen: request.version} : {})});
   if (error?.message.includes('Too many')) throw new ToolError('Trop de propositions attendent déjà une décision.');
   if (error?.message.includes('Target changed')) throw new ToolError('La demande vient de changer : relis-la avec get_request, puis recommence.');
   if (error?.message.includes('Target not found')) throw new ToolError('Fiche introuvable.');
-  const waiting = error?.message.match(/Already waiting: ([0-9a-f-]{36})/)?.[1];
-  if (waiting) throw new ToolError(`Une proposition du même type attend déjà pour cette demande : ${ctx.baseUrl}/admin/ia/propositions#${waiting}. Donne ce lien. Si elle vient de cette connexion, tu peux la retirer avec withdraw_proposal.`);
+  const waiting = error?.message.match(/Already waiting: (\S+)/)?.[1];
+  if (waiting === 'elsewhere') throw new ToolError(`Une proposition du même type, faite par une autre connexion, attend déjà : ${ctx.baseUrl}/admin/ia/propositions. Donne ce lien.`);
+  if (waiting) throw new ToolError(`Une proposition du même type attend déjà pour cette demande : ${ctx.baseUrl}/admin/ia/propositions#${waiting}. Donne ce lien, ou retire-la avec withdraw_proposal si une personne ne l’a pas encore prise en charge.`);
   if (error) throw new Error(error.message);
   return {proposal: data, status: 'en attente d’une personne', link: `${ctx.baseUrl}/admin/ia/propositions#${data}`, note: 'Rien n’est changé ni envoyé. Donne ce lien.'};
 }
@@ -39,7 +40,7 @@ export const proposeTools = [
     description: 'Prépare un WhatsApp ou un e-mail à partir d’un modèle ou d’un texte. Une personne relit, ouvre l’application et envoie : le numéro est ajouté sans t’être montré. Variables : ' + PLACEHOLDERS.map((p) => `{{${p}}}`).join(', '),
     input: z.object({request: requestArg, template: z.string().max(40).optional().describe('Code d’un modèle (get_options)'), text: z.string().trim().min(5).max(3000).optional(), channel: z.enum(['whatsapp', 'email']).default('whatsapp'), why}),
     run: async (args, ctx) => {
-      const r = await findRequest(ctx, args.request);
+      const r = await seeRequest(ctx, args.request);
       let {channel} = args;
       let body = args.text;
       if (!body) {
@@ -65,7 +66,7 @@ export const proposeTools = [
     description: 'Propose un statut que tu ne peux pas poser seul : perdu (avec motif), gagné, livraison, ou réouverture (avec raison).',
     input: z.object({request: requestArg, status: z.string().max(40), lost_reason: z.string().max(40).optional().describe('Obligatoire pour un statut perdu (get_options)'), note: z.string().trim().max(300).optional().describe('Raison enregistrée ; obligatoire pour rouvrir'), why}),
     run: async (args, ctx) => {
-      const [r, statuses] = await Promise.all([findRequest(ctx, args.request), statusMap(ctx)]);
+      const [r, statuses] = await Promise.all([seeRequest(ctx, args.request), statusMap(ctx)]);
       const stage = statuses.stage(args.status);
       if (!stage) throw new ToolError(`Statut inconnu : ${args.status}`);
       if (r.status === args.status) throw new ToolError('La demande a déjà ce statut.');
@@ -84,7 +85,7 @@ export const proposeTools = [
     description: 'Propose le prix convenu avec un étudiant.',
     input: z.object({request: requestArg, amount, currency: z.enum(CURRENCIES).default('USD'), note: noted, why}),
     run: async (args, ctx) => {
-      const r = await findRequest(ctx, args.request);
+      const r = await seeRequest(ctx, args.request);
       const price = effectivePrice(r);
       return propose(ctx, 'agreed_price', {amount_cents: cents(args.amount), currency: args.currency, note: args.note, before_label: price == null ? '—' : formatCents(price, r.agreed_currency), after_label: formatCents(cents(args.amount), args.currency)}, args.why, r);
     },
@@ -97,7 +98,7 @@ export const proposeTools = [
       method: z.enum(PAYMENT_METHODS.map((m) => m.code) as [string, ...string[]]), paid_at: z.iso.date(), external_ref: z.string().trim().max(120).optional(), note: z.string().trim().max(500).optional(), why,
     }),
     run: async ({request, why: reason, amount: value, ...args}, ctx) => {
-      const r = await findRequest(ctx, request);
+      const r = await seeRequest(ctx, request);
       if (args.paid_at > new Date().toISOString().slice(0, 10)) throw new ToolError('La date du paiement est dans le futur.');
       if (cents(value) === 0) throw new ToolError('Le montant doit être supérieur à zéro.');
       return propose(ctx, 'payment', {...args, amount_cents: cents(value)}, reason, r);
@@ -137,7 +138,7 @@ export const proposeTools = [
     description: 'Propose de générer le contrat, ou le reçu du dernier paiement (finance.read nécessaire pour un reçu).',
     input: z.object({request: requestArg, type: z.enum(['contract', 'receipt']), why}),
     run: async (args, ctx) => {
-      const r = await findRequest(ctx, args.request);
+      const r = await seeRequest(ctx, args.request);
       if (args.type === 'contract') {
         if (effectivePrice(r) == null) throw new ToolError('Pas de prix : proposer d’abord un prix convenu.');
         return propose(ctx, 'document', {type: 'contract'}, args.why, r);

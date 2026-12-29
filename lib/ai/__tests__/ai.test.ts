@@ -52,6 +52,8 @@ describe('permissions', () => {
     expect(chosenPermissions(['ops.read', 'finance.read'], 'agent')).toEqual([]);
     expect(chosenPermissions(['ops.propose'], 'admin'), 'reading is never added in silence').toEqual([]);
     expect(requestedPermissions('ops.propose other', 'admin')).toEqual(['ops.read', 'ops.propose']);
+    expect(requestedPermissions('unknown', 'admin'), 'an unknown scope is not everything').toEqual([]);
+    expect(requestedPermissions('offline_access', 'agent')).toEqual(requestedPermissions('', 'agent'));
   });
 });
 
