@@ -2,7 +2,7 @@
 // With a commit, waits until that version is served (after a merge, Netlify needs a few minutes).
 const base = (process.argv[2] ?? 'https://www.rdcetudes.com').replace(/\/$/, '');
 const expected = process.argv[3];
-const get = (path) => fetch(base + path, {redirect: 'manual', signal: AbortSignal.timeout(20_000)});
+const get = (path, redirect = 'manual') => fetch(base + path, {redirect, signal: AbortSignal.timeout(20_000)});
 
 if (expected) {
   const until = Date.now() + 12 * 60_000;
@@ -23,16 +23,16 @@ const checks = [
   ['/guides', 200, 'guide'],
   ['/accompagnement', 200, null],
   ['/nos-services', 200, 'Consultation'],
-  ['/cms', 200, 'sveltia-cms'],
+  ['/cms', 200, 'sveltia-cms', 'follow'], // Netlify redirects to /cms/, a local server does not
   ['/admin/login', 200, 'console'],
   ['/admin', 307, null],
   ['/api/requests/health', 200, '"ok":true'],
   ['/sitemap.xml', 200, 'sitemap']
 ];
 const results = await Promise.all(
-  checks.map(async ([path, status, text]) => {
+  checks.map(async ([path, status, text, redirect]) => {
     try {
-      const response = await get(path);
+      const response = await get(path, redirect);
       const body = await response.text();
       const problem = response.status !== status ? `status ${response.status}, expected ${status}` : text && !body.includes(text) ? `"${text}" not found` : null;
       return {path, problem};
