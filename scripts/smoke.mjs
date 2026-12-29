@@ -45,7 +45,7 @@ for (const {path, problem} of results) console.log(`${problem ? 'FAILED' : 'ok  
 
 // Scheduled jobs: only a state, no detail. "unconfigured" is expected until the console has its database.
 const health = await get('/api/requests/health').then((r) => r.json()).catch(() => ({}));
-const late = Object.entries(health.jobs ?? {}).filter(([, state]) => state === 'failed' || state === 'late');
+const late = Object.entries(typeof health.jobs === 'object' ? health.jobs ?? {} : {}).filter(([, state]) => state === 'failed' || state === 'late');
 for (const [job, state] of late) console.log(`FAILED job ${job}: ${state}`);
 
 process.exit(results.some((r) => r.problem) || late.length ? 1 : 0);

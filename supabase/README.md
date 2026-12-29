@@ -29,6 +29,7 @@ npm run db:lint
 NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:56321
 NEXT_PUBLIC_SUPABASE_ANON_KEY=<Publishable key from `supabase status`>
 SUPABASE_SERVICE_ROLE_KEY=<Secret key from `supabase status`>
+SUPABASE_JWT_SECRET=<JWT_SECRET from `supabase status -o env`; only for the AI access>
 ```
 
 Create a local admin (password sign-in) and open <http://localhost:3000/admin>:
@@ -81,6 +82,9 @@ invited from `/admin/equipe`. Lost-phone recovery: remove the user's factor in t
 - Every new table: `enable row level security`, explicit policies, and **`revoke all … from anon`** (Supabase grants
   `anon` access to new tables by default; a pgTAP test fails if you forget).
 - New `security definer` functions: `set search_path = ''`, and revoke `execute` from `public`/`anon`.
+- Assistants use the role `ai_assistant`, which gets nothing by default. Granting it something must be deliberate:
+  `tests/11_ai_access.sql` lists exactly what is open.
+- Functions called through the API: every `update` and `delete` needs a `where` (the API loads `safeupdate`; pgTAP does not see it).
 - Add a pgTAP test next to the change.
 
 ## Going live with intake (cut-over checklist)

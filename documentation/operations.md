@@ -9,7 +9,7 @@
 | Weekly backup | GitHub → Actions → "Weekly backup": turn on failure notifications for the workflow (a red Sunday run means there is no new backup) |
 | Notification failures | Sentry tag `area:notifications` |
 | Retention | `retention_dry_run` / `retention_run` rows in `/admin/audit` |
-| Uptime | HTTP check on `https://www.rdcetudes.com/api/requests/health` (expects `{"ok":true}`, touches no data) |
+| Uptime | HTTP check on `https://www.rdcetudes.com/api/requests/health` (expects `{"ok":true}`; `jobs` gives the state of each scheduled job) |
 | Plan limits | Supabase → Organization → Usage: email alert at **70 %** of database size, egress and storage |
 
 ## Delivery
@@ -45,3 +45,8 @@
 
 After a few stable weeks: remove the legacy `contact-form` call from `src/components/AssistanceForm/utils.js` (and the
 AWS Lambda in `aws/`), and the `NEXT_PUBLIC_TRACK_INFORMATION_REQUESTS` flag. Do it in its own PR.
+
+## AI assistants
+
+Everything is in [`ai-access.md`](ai-access.md): switches on `/admin/ia`, journal, set-up, how to cut access. The state of the scheduled
+jobs is on the same page and in the health route; the site monitor fails when a job failed or is late.

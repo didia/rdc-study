@@ -3,6 +3,7 @@ import {NextResponse, type NextRequest} from 'next/server';
 
 import {createSupabaseServiceClient} from '@/lib/admin/db/server';
 import {isAdminConfigured} from '@/lib/admin/env';
+import {recordJob} from '@/lib/admin/jobs';
 import {getRetentionSettings, retentionFailed, runRetention} from '@/lib/admin/retention';
 
 export const dynamic = 'force-dynamic';
@@ -18,18 +19,25 @@ export async function POST(request: NextRequest) {
 
   const service = createSupabaseServiceClient();
   try {
-    const {months, auto} = await getRetentionSettings(service);
-    if (!auto) {
-      const {data, error} = await service.rpc('fn_retention_candidates', {p_months: months});
-      if (error) throw error;
-      await service.from('audit_events').insert({type: 'retention_dry_run', metadata: {months, candidates: (data ?? []).length}});
-      return NextResponse.json({ok: true, dryRun: true, candidates: (data ?? []).length});
-    }
-    const result = await runRetention(service, months);
-    await service.from('audit_events').insert({type: 'retention_run', metadata: {months, ...result}});
-    return NextResponse.json({ok: !retentionFailed(result), ...result}, {status: retentionFailed(result) ? 500 : 200});
+    return await recordJob(service, 'retention', () => sweep(service), (response) => ({ok: response.ok}));
   } catch (error) {
     Sentry.captureException(error, {tags: {area: 'retention'}});
     return NextResponse.json({ok: false, error: 'retention failed'}, {status: 500});
   }
+}
+
+async function sweep(service: ReturnType<typeof createSupabaseServiceClient>) {
+  // Journal of the assistants (12 months), dead tokens, old proposals.
+  const {error: cleanupError} = await service.rpc('ai_cleanup');
+  if (cleanupError) throw cleanupError;
+  const {months, auto} = await getRetentionSettings(service);
+  if (!auto) {
+    const {data, error} = await service.rpc('fn_retention_candidates', {p_months: months});
+    if (error) throw error;
+    await service.from('audit_events').insert({type: 'retention_dry_run', metadata: {months, candidates: (data ?? []).length}});
+    return NextResponse.json({ok: true, dryRun: true, candidates: (data ?? []).length});
+  }
+  const result = await runRetention(service, months);
+  await service.from('audit_events').insert({type: 'retention_run', metadata: {months, ...result}});
+  return NextResponse.json({ok: !retentionFailed(result), ...result}, {status: retentionFailed(result) ? 500 : 200});
 }

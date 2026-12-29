@@ -363,7 +363,7 @@ export default async function RequestDetailPage({params}: {params: Promise<{id: 
                 <li key={e.id} className={styles.timelineItem}>
                   <strong>{eventTitle(e, statusLabel, staffName)}</strong>
                   <div className={styles.timelineMeta}>
-                    {formatDateTime(e.created_at)} · {e.actor?.full_name ?? t('admin.requests.system')}
+                    {formatDateTime(e.created_at)} · {e.actor?.full_name ?? t('admin.requests.system')}{e.via && `, via ${e.via}`}
                   </div>
                   {e.body && <p style={{whiteSpace: 'pre-wrap'}}>{e.body}</p>}
                 </li>

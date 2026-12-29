@@ -2,7 +2,7 @@ import {expect, test} from '@playwright/test';
 
 import {fetchRequest, signIn, uniqueEmail} from './helpers';
 
-test('health probe answers without touching the database', async ({request}) => {
+test('health probe answers', async ({request}) => {
   const response = await request.get('/api/requests/health');
   expect(response.status()).toBe(200);
   expect(await response.json()).toMatchObject({ok: true});

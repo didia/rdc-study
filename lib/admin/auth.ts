@@ -1,4 +1,5 @@
 import 'server-only';
+import {headers} from 'next/headers';
 import {redirect} from 'next/navigation';
 import type {User} from '@supabase/supabase-js';
 
@@ -6,6 +7,7 @@ import {createSupabaseServerClient} from './db/server';
 import type {Database} from './db/types';
 import {isAdminConfigured} from './env';
 import {hasRole, type StaffRole} from './roles';
+import {safeAdminPath} from './safe-redirect';
 
 export type StaffProfile = Database['public']['Tables']['staff_profiles']['Row'];
 
@@ -61,7 +63,7 @@ export async function requireStaff(minimum: StaffRole = 'viewer', options: {allo
     case 'forbidden':
       redirect('/admin/acces-refuse');
     case 'mfa_required':
-      redirect('/admin/mfa');
+      redirect(`/admin/mfa?next=${encodeURIComponent(safeAdminPath((await headers()).get('x-admin-path')))}`);
     case 'mfa_setup_required':
       if (!options.allowMfaSetup) redirect('/admin/securite?obligatoire=1');
       return {...ctx, supabase: ctx.supabase};

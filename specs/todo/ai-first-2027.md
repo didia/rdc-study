@@ -18,6 +18,10 @@ and part of its code, and departs from it where RDC Etudes is different (section
 | R12 | Done: every minor update applied, no known vulnerability, one grouped PR per week | Majors: `@hookform/resolvers`, `react-intl`, `sass`, `@netlify/functions` |
 | R13 | Done: the content test found two dead links on the Belgium guides, fixed | None |
 | R14 | Site monitor after each merge and twice a day, rollback written | Try the rollback once |
+| R20 | Decision written; draft of the privacy text in `documentation/privacy-ai-draft.md` | Legal review, then publish. No real student data before that |
+| R21-R27 | **Code done.** `/api/mcp`, OAuth for Claude and ChatGPT, tokens, permissions, approvals, journal, switches. Driven for real from Claude Code and Codex on synthetic data (2026-12-29) | R01, `SUPABASE_JWT_SECRET`, turn on `/admin/ia`, connect the real accounts |
+| R30-R35 | Code done: ranked brief, Monday review, job tracking, six playbooks served as MCP prompts | Same as above |
+| R42 | Done: the digest warns about closing scholarships and when fewer than 5 are open | None |
 
 ## 1. Goal
 
@@ -145,29 +149,26 @@ flowchart LR
   J[Scheduled jobs] --> B[Daily brief]
 ```
 
-**How the lock works**
+**How the lock works** (as built, `documentation/ai-access.md` has the detail)
 
 1. A connection belongs to one staff member and stores its permissions. The agent holds only an opaque token from this
    platform, stored hashed. It never receives a Supabase token. (Bâtisseurs proved why: with a Supabase token, an agent
    could change the account password.)
-2. For each call, the server checks the token, signs a 60 second session for that staff member with an extra
-   `ai_grant` claim, and runs the existing queries in `lib/admin/queries/`. That session never leaves the server.
-3. *Restrictive* row security policies refuse any write carrying `ai_grant` on every table, except the level 1 list.
-   They add to the staff policies and cannot be widened by them.
-4. `security definer` functions bypass row security (`merge_clients`, `set_agreed_price`, `anonymise_client` and
-   others). Each one first refuses a session carrying `ai_grant`, or is explicitly on the allowed list. A pgTAP test
-   lists them all from the catalogue, so a new function is closed until someone decides.
-5. An approved proposal runs under the **approver's own session**, without the marker, through the normal console code.
-   If its target changed since, it is void.
-6. History shows "Aristote, via Claude". Without this, the current triggers would record the agent's work as the
-   person's own.
+2. For each call, the server checks the token and signs a 60 second session with its own Postgres role,
+   `ai_assistant`. That session never leaves the server.
+3. The role starts with nothing. The migration grants it tables, columns and functions one by one: phone, email,
+   address, internal notes and form answers are not in the list. Something new is therefore closed until someone opens
+   it, and a pgTAP test compares the exact list with the catalogue. (The first design marked staff sessions and refused
+   writes with triggers. It was open by default for anything new, so it was dropped.)
+4. Row security checks the permission of the connection on every statement, so switching it off takes effect at once.
+5. An approved proposal runs under the **approver's own session**, through the normal console code. If its target
+   changed since, it is void.
+6. History shows "Awa, via Claude". Without this, the triggers would record the agent's work as the person's own.
 
 **Naming.** In this database `agent` already means a human staff role. Everything new is named `ai_*`.
 
 **New tables:** `ai_grants`, `ai_tokens`, `ai_oauth_clients`, `ai_oauth_codes`, `ai_proposals`, `ai_actions` (journal
-without message content, 12 months), `ai_switches` (stop all, one connection, one person), `job_runs`.
-
-**Fallback.** If the signed session does not hold in R21, use the Bâtisseurs model: SQL functions as the only door.
+without message content, 12 months), `ai_settings` and `ai_access` (stop all, one connection, one person), `job_runs`.
 
 **Reused from Bâtisseurs:** OAuth endpoints, token handling, consent flow, proposal life cycle, switches, attack tests.
 **Not reused:** member directory, matching, credits, bilingual screens.

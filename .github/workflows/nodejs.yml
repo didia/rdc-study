@@ -87,6 +87,7 @@ jobs:
             echo "NEXT_PUBLIC_SUPABASE_URL=$API_URL"
             echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY"
             echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
+            echo "SUPABASE_JWT_SECRET=$JWT_SECRET"
           } > .env.local
           node --env-file=.env.local scripts/create-admin.mjs --email e2e-admin@example.test --name "E2E Admin" --password 'e2e-admin-password-1'
 

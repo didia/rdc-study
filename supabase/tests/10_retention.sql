@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(31);
+select plan(32);
 
 insert into auth.users (id, instance_id, aud, role, email) values
   ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'ra@test.local'),
@@ -32,6 +32,10 @@ insert into public.payments (request_id, kind, amount_cents, method, paid_at, re
 insert into public.request_documents (request_id, kind, storage_path, file_name, uploaded_by)
   values ('20000000-0000-0000-0000-0000000000a1', 'client_document', 'request/20000000-0000-0000-0000-0000000000a1/p-passport.pdf', 'passport.pdf', '00000000-0000-0000-0000-0000000000a1');
 
+-- The sweep runs with this role, not as the owner of the database.
+set local role service_role;
+select lives_ok($$select * from public.fn_retention_candidates(24)$$, 'the scheduled sweep can list the candidates');
+reset role;
 select results_eq($$select client_id from public.fn_retention_candidates(24)$$, $$values ('10000000-0000-0000-0000-0000000000a1'::uuid)$$,
   'the dry run lists exactly the client whose requests are all closed for over 24 months');
 
