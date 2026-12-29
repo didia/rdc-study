@@ -1,64 +1,51 @@
 ---
 draft: false
-title: Bourse d’études de l’initiative d’Ashinaga pour les orphelins d’Afrique.
-deadline: 2024-12-31T02:00:00.000Z
-excerpt: Ashinaga est une organisation à but non lucratif basée au Japon, qui
-  procure un soutien éducatif et émotionnel à des étudiants orphelins déterminés
-  à retourner dans leur pays afin d’y effectuer un changement.
+title: Bourse Ashinaga pour les orphelins d’Afrique, master en France
+excerpt: Un master en France entièrement payé pour des étudiants qui ont perdu un
+  parent ou les deux. La RDC est admise. La date limite n’est pas publiée, il
+  faut écrire à Ashinaga avant de préparer le dossier.
 thumbnail: /images/uploads/ashinaga-africa-initiative.jpg
-startDate: 2022-10-05T13:55:30.073Z
+startDate: 2026-12-29T00:00:00.000Z
 levels:
-  - undergraduate
+  - graduate
 targetCountries:
-  - us
-  - gb
-  - jp
-  - be
   - fr
+sourceUrl: https://www.ashinaga.org/en/our-work/ashinaga-africa-initiative/apply-to-the-aai/
+verifiedAt: 2026-12-29
+recurring: true
 ---
-# En quoi consiste la bourse ?
+Ashinaga est une association japonaise qui aide les orphelins à étudier. **Le programme a changé.** Pour les pays francophones, il s’adresse maintenant aux étudiants de troisième année de licence ou déjà licenciés, pour un **master en France**.
 
-* Les frais de scolarité;
-* Le logement;
-* Le transport;
-* Une allocation mensuelle.
+**La date limite n’est pas publiée sur le site officiel**, qui dit seulement que les candidatures des pays francophones restent ouvertes. Des séances en ligne obligatoires ont lieu d’octobre à décembre : les candidatures pour 2027 sont peut-être déjà closes. Écrivez d’abord à [admissions.fr@ashinaga.org](mailto:admissions.fr@ashinaga.org).
 
-## Quels sont les critères de la bourse ?
+## En quoi consiste la bourse ?
 
-* Être orphelin de père ou de mère ou encore de deux ( fournir un document officiel en attestant).
-* Avoir terminé le cycle secondaire et avoir obtenu le baccalauréat (les baccalauréats techniques, technologiques ou professionnels ne sont pas acceptés).
-* Avoir la citoyenneté et ont complété, ou vont compléter, leur éducation secondaire dans l’un des pays suivants : Afrique du Sud, Bénin, Botswana, Burkina Faso, Burundi, Cameroun, Comores, Côte d’Ivoire, Djibouti, Érythrée, Eswatini, Ethiopie, Gabon, Gambie, Ghana, Guinée Conakry, Kenya, Lesotho, Libéria, Madagascar, Malawi, Mali, Maurice, Mauritanie, Namibie, Niger, Nigéria, Ouganda, République Centrafricaine, République Démocratique du Congo, République du Congo, Rwanda, Sénégal, Seychelles, Sierra Leone, Somalie, Soudan du Sud, Tanzanie, Tchad, Togo, Zambie et Zimbabwe.
-* Être nés après le 1er septembre 2000.
-* N’avoir pas les capacités financières pour étudier à l’université jusqu’à l’obtention d’un premier diplôme.
-* Parler couramment le français ou l’anglais.
-* Être régulièrement classés parmi les 10 meilleurs de la classe, pendant au moins leur deux ou trois dernières années au lycée.
-* Pouvoir participer aux deux programmes préparatoires d’Ashinaga, avant de commencer leurs études supérieures en septembre 2021.
-* Être engagés à retourner chez eux ou en Afrique subsaharienne, afin de contribuer activement à la société africaine après avoir été diplômés.
-* N’avoir pas de personne à charge qui viendrait interférer avec la poursuite de leurs études.
-* Être en bonne santé et capable d’aller étudier à l’international.
+Ashinaga paie les frais d’études, le logement, les voyages et les autres frais nécessaires. L’université est choisie avec vous, et Ashinaga prend la décision finale. Vous ne pouvez pas cumuler cette aide avec une bourse semblable.
+
+La sélection est très serrée : environ un étudiant par pays et par an.
+
+## Qui peut postuler ?
+
+* Vous avez perdu votre père, votre mère ou les deux, et vous pouvez le prouver.
+* Vous avez la nationalité d’un des pays admis, dont la République démocratique du Congo, et vous avez fait vos études secondaires dans l’un d’eux.
+* Vous avez eu plus de 14/20 au baccalauréat, ou **plus de 75 % à l’examen d’État**.
+* Vous avez une licence, ou vous êtes en troisième année et vous l’aurez en juin au plus tard.
+* Vous parlez couramment français et vous ne pouvez pas payer un master en France.
+* Vous vous engagez à revenir travailler en Afrique subsaharienne.
+* Vous n’avez pas de personne à charge qui empêcherait vos études, et votre santé vous permet d’étudier à l’étranger.
+
+## Quels documents préparer ?
+
+* Une photo d’identité et la copie du passeport ou de la carte d’identité.
+* L’acte de naissance.
+* Le certificat de décès ou de disparition du parent, ou un autre document officiel qui le prouve.
+* Le diplôme d’État (ou le baccalauréat) avec les notes par matière.
+* La preuve d’inscription à l’université et vos relevés de notes.
 
 ## Comment postuler ?
 
-Pour postuler, vous devez commencer par réunir tous les documents requis:
+1. Écrivez à Ashinaga pour savoir si les candidatures sont ouvertes et jusqu’à quand.
+2. Numérisez vos documents en PDF ou JPG.
+3. Remplissez le formulaire en ligne depuis [la page officielle](https://www.ashinaga.org/en/our-work/ashinaga-africa-initiative/apply-to-the-aai/). Si votre profil convient, Ashinaga vous invite à remplir le dossier complet, puis à un entretien.
 
-* La copie de la carte d’identité nationale ou du passeport ;
-* La copie de tous les bulletins scolaires/relevés de notes des 3 dernières années du lycée (relevés du dernier trimestre ou semestre, ou les relevés annuels) ;
-* La copie du baccalauréat série générale ou une autre qualification de la fin des études secondaires, et le relevé de notes de l’examen (pour les bacheliers de 2017, 2018 et 2019)*;
-* La preuve d’inscription ou les relevés de notes d’études supérieures, si applicable ;
-* La copie du certificat de décès ou de disparition du ou des parents, ou tout document officiel alternatif ;
-* La copie de l’acte de naissance du candidat.
-
-Une fois que vous avez réuni les documents requis, vous pouvez choisir de postuler en ligne ou par email.
-
-### Postuler en ligne
-
-1. Numérisez tous les documents requis ci-haut en format PDF ou JPEG.
-2. [Postuler en ligne](https://form.jotform.com/AshinagaAAI/Inscription2025).
-
-### Postuler par email
-
-1. Téléchargez <a href="https://drive.google.com/file/d/1pHJFSbTgAo126EpVHhuboAjlmwiDgvyj/view" target="_blank" rel="noopener noreferrer">le formulaire de candidature.</a>
-2. Remplissez le formulaire de candidature puis numérisez-le ainsi que tous les documents requis ci-haut en format PDF ou JPEG
-3. Envoyer le formulaire et vos documents dans un seul email à <a href="mailto:**admissions.fr@ashinaga.org**">**admissions.fr@ashinaga.org**</a>. Utilisez votre nom et pays comme titre de votre adresse email.
-
-Pour plus d’informations sur la bourse, veuillez consulter [le site web du programme](https://www.ashinaga.org/fr/our-work/ashinaga-africa-initiative/).
+**Il n’y a aucuns frais. Ne payez jamais quelqu’un pour postuler.**
