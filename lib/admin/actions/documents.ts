@@ -1,20 +1,14 @@
 'use server';
 
-import {randomUUID} from 'crypto';
 import {revalidatePath} from 'next/cache';
 import {z} from 'zod';
 
 import {requireStaff} from '../auth';
-import {packageLabel} from '../catalogue';
-import {DOCUMENT_KINDS, documentPath, receiptBlocker, registrationFileName} from '../documents';
+import {DOCUMENT_KINDS, registrationFileName} from '../documents';
+import {makeContract, makeReceipt} from '../document-files';
 import type {FormState} from '../form-state';
 import {submittedValues} from '../form-state';
 import {t} from '../i18n';
-import {formatDate} from '../format';
-import {kindLabel, methodLabel, effectivePrice} from '../money';
-import {contractVariables, documentParagraphs, receiptVariables, renderPdf, type ContractData} from '../pdf';
-import {defaultPaymentInstructions} from '../templates';
-import {serviceLabel} from '../vocab';
 
 const uuid = z.string().uuid();
 const BUCKET = 'request-docs';
@@ -64,67 +58,21 @@ export async function getDocumentUrl(documentId: string): Promise<{url?: string;
   return {url: data.signedUrl};
 }
 
-async function storePdf(
-  ctx: Awaited<ReturnType<typeof requireStaff>>,
-  requestId: string,
-  kind: 'contract' | 'receipt',
-  fileName: string,
-  bytes: Uint8Array,
-): Promise<string | null> {
-  const path = documentPath(requestId, randomUUID(), fileName);
-  const {error: uploadError} = await ctx.supabase.storage.from(BUCKET).upload(path, bytes, {contentType: 'application/pdf'});
-  if (uploadError) return t('admin.documents.upload-failed');
-  const {error} = await ctx.supabase.from('request_documents').insert({
-    request_id: requestId,
-    kind,
-    storage_path: path,
-    file_name: fileName,
-    mime_type: 'application/pdf',
-    size_bytes: bytes.length,
-    uploaded_by: ctx.user.id,
-  });
-  return error ? t('admin.documents.register-failed') : null;
-}
-
-const today = () => formatDate(new Date().toISOString());
-
 // Contract: filled from the request, the client, the agreed price and the *latest* template version.
 export async function generateContract(_prev: FormState, formData: FormData): Promise<FormState> {
   const ctx = await requireStaff('agent');
   const id = uuid.safeParse(formData.get('id'));
   if (!id.success) return {error: t('admin.documents.invalid')};
   const {supabase} = ctx;
-
   const [{data: request}, {data: template}, {data: deposit}] = await Promise.all([
     supabase.from('service_requests').select('*, client:clients(*)').eq('id', id.data).maybeSingle(),
     supabase.from('document_templates').select('*').eq('kind', 'contract').order('version', {ascending: false}).limit(1).maybeSingle(),
     supabase.from('app_settings').select('value').eq('key', 'deposit_share').maybeSingle(),
   ]);
-  if (!request || !template) return {error: t('admin.documents.not-found')};
-  const price = effectivePrice(request as any);
-  if (price == null) return {error: t('admin.documents.no-price')};
-
-  const client = (request as any).client;
-  const data: ContractData = {
-    clientName: `${client.first_name} ${client.last_name}`,
-    clientAddress: client.address,
-    packageLabel: request.package_slug ? packageLabel(request.package_slug) : serviceLabel(request.service_type),
-    reference: request.reference,
-    priceCents: price,
-    currency: request.agreed_currency,
-    depositShare: Number(deposit?.value ?? 0.5),
-    paymentInstructions: defaultPaymentInstructions(),
-    date: today(),
-  };
-  const bytes = await renderPdf({
-    title: template.title,
-    subtitle: `${data.reference} - ${data.clientName}`,
-    paragraphs: documentParagraphs(template.body, contractVariables(data)),
-    footer: `RDC Etudes - ${data.reference} - contrat v${template.version}`,
-  });
-  const error = await storePdf(ctx, id.data, 'contract', `Contrat-${request.reference}-v${template.version}.pdf`, bytes);
+  if (!request) return {error: t('admin.documents.not-found')};
+  const result = await makeContract(ctx, id.data, {request, client: (request as any).client, template, deposit_share: deposit?.value, payment: null});
   refresh(id.data);
-  return error ? {error} : {success: t('admin.documents.generated')};
+  return result;
 }
 
 export async function generateReceipt(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -133,39 +81,15 @@ export async function generateReceipt(_prev: FormState, formData: FormData): Pro
   const paymentId = uuid.safeParse(formData.get('paymentId'));
   if (!requestId.success || !paymentId.success) return {error: t('admin.documents.invalid')};
   const {supabase} = ctx;
-
   const [{data: payment}, {data: request}, {data: template}] = await Promise.all([
     supabase.from('payments').select('*').eq('id', paymentId.data).eq('request_id', requestId.data).maybeSingle(),
     supabase.from('service_requests').select('*, client:clients(*)').eq('id', requestId.data).maybeSingle(),
     supabase.from('document_templates').select('*').eq('kind', 'receipt').order('version', {ascending: false}).limit(1).maybeSingle(),
   ]);
-  if (!payment || !request || !template) return {error: t('admin.documents.not-found')};
-  const blocker = receiptBlocker(payment);
-  if (blocker === 'voided') return {error: t('admin.documents.voided-payment')};
-  if (blocker === 'refund') return {error: t('admin.documents.refund-receipt')};
-
-  const client = (request as any).client;
-  const vars = receiptVariables({
-    clientName: `${client.first_name} ${client.last_name}`,
-    packageLabel: request.package_slug ? packageLabel(request.package_slug) : serviceLabel(request.service_type),
-    reference: request.reference,
-    amountCents: payment.amount_cents,
-    currency: payment.currency,
-    kindLabel: kindLabel(payment.kind),
-    methodLabel: methodLabel(payment.method),
-    externalRef: payment.external_ref,
-    paidDate: formatDate(payment.paid_at),
-    date: today(),
-  });
-  const bytes = await renderPdf({
-    title: template.title,
-    subtitle: `${request.reference} - ${vars.client_name}`,
-    paragraphs: documentParagraphs(template.body, vars),
-    footer: `RDC Etudes - ${request.reference} - recu v${template.version}`,
-  });
-  const error = await storePdf(ctx, requestId.data, 'receipt', `Recu-${request.reference}-${payment.paid_at.slice(0, 10)}.pdf`, bytes);
+  if (!request) return {error: t('admin.documents.not-found')};
+  const result = await makeReceipt(ctx, requestId.data, {request, client: (request as any).client, template, deposit_share: null, payment});
   refresh(requestId.data);
-  return error ? {error} : {success: t('admin.documents.generated')};
+  return result;
 }
 
 const templateSchema = z.object({

@@ -28,6 +28,10 @@ Protocol). Plan and reasons: `specs/todo/ai-first-2027.md`.
    Messages, generated documents and content end outside the database, so a person takes them first. The WhatsApp or e-mail
    link appears only then, for the person who took it, who says afterwards whether it was sent. Something interrupted stays
    under "À terminer" and blocks a second one until a person says how it ended.
+   The link disappears if the client or their contact changes after the approval. A contract or a receipt is made from the
+   exact values that were approved (`ai_document_inputs`), returned by the database at that moment.
+   Lock order everywhere: clients, then requests, then proposals. An anonymised client loses their proposals and gets no new
+   one.
 6. Content proposed by an assistant stays **private** in the proposal. The public GitHub pull request is opened only when a
    person approves, after a check that it names no client.
 7. An assistant sees and withdraws only the proposals of its own connection.

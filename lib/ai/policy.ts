@@ -37,5 +37,6 @@ export function requestedPermissions(scope: string, role: string): AiPermission[
   const asked = named.filter(isPermission);
   const allowed = permissionsForRole(role);
   if (!named.length) return allowed;
+  if (asked.length < named.length) return [];
   return allowed.filter((p) => asked.includes(p) || (p === 'ops.read' && asked.some((a) => NEEDS_READING.includes(a))));
 }

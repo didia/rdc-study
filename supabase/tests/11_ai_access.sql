@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(99);
+select plan(111);
 
 -- ---------------------------------------------------------------------------
 -- 1. The exact list of what an assistant can reach. If this test fails, a migration opened something: check that it is
@@ -302,6 +302,53 @@ reset role;
 select is(public.ai_mentions_client(array[]::text[], array['0810000001']), true, 'a local number is recognised');
 select is(public.ai_mentions_client(array[]::text[], array['2430810000001']), true, 'and one with its (0)');
 alter table public.clients enable trigger clients_set_updated_at;
+
+-- The third review (2026-12-29). The number checked is the one the application finds: a year may follow it.
+select is(public.ai_mentions_client(array[]::text[], array['2438100000012027']), true, 'a number followed by a year');
+select is(public.ai_mentions_client(array[]::text[], array['202720282029']), false, 'years are not a number');
+-- Its own client and request, so that nothing above matters.
+insert into public.clients (id, first_name, last_name, email, phone, phone_e164, address) values
+  ('00000000-0000-0000-0000-0000000000cc', 'Third', 'Review', 'third@example.test', '+243 820 000 003', '+243820000003', 'Avenue 1');
+insert into public.service_requests (id, client_id, service_type, source, status, quoted_price_cents) values
+  ('00000000-0000-0000-0000-0000000000dc', '00000000-0000-0000-0000-0000000000cc', 'assistance', 'manual', 'contacted', 40000);
+select pg_temp.assistant('00000000-0000-0000-0000-0000000000b1', current_setting('t.g')::uuid);
+select set_config('t.m1', public.ai_propose('message', '{"channel":"whatsapp","body":"Bonjour"}', 'test', '00000000-0000-0000-0000-0000000000dc', public.ai_request_version('00000000-0000-0000-0000-0000000000dc'))::text, true);
+select set_config('t.c1', public.ai_propose('document', '{"type":"contract"}', 'test', '00000000-0000-0000-0000-0000000000dc', public.ai_request_version('00000000-0000-0000-0000-0000000000dc'))::text, true);
+select throws_like($$select public.ai_propose('document', '{"type":"contract"}', 'test', '00000000-0000-0000-0000-0000000000dc', public.ai_request_version('00000000-0000-0000-0000-0000000000dc'))$$, 'Already waiting%', 'one waiting contract per request');
+reset role;
+-- A note changes the request, not who receives the message nor what the contract says.
+update public.service_requests set destination_country = 'Canada' where id = '00000000-0000-0000-0000-0000000000dc';
+select pg_temp.person('00000000-0000-0000-0000-0000000000b1');
+select is((select count(*)::int from public.ai_stale_proposals() s where s in (current_setting('t.m1')::uuid, current_setting('t.c1')::uuid)), 0, 'both still hold');
+select is(public.ai_claim_proposal(current_setting('t.c1')::uuid) #>> '{inputs,client,address}', 'Avenue 1', 'the claim returns what the contract is made from');
+select is(public.ai_claim_proposal(current_setting('t.m1')::uuid) ->> 'kind', 'message', 'the message is taken');
+reset role;
+select pg_temp.assistant('00000000-0000-0000-0000-0000000000b1', current_setting('t.g')::uuid);
+select throws_like($$select public.ai_propose('document', '{"type":"contract"}', 'test', '00000000-0000-0000-0000-0000000000dc', public.ai_request_version('00000000-0000-0000-0000-0000000000dc'))$$, 'Already waiting%', 'nor a second contract while the first is being made');
+reset role;
+update public.clients set phone_e164 = '+243820000004' where id = '00000000-0000-0000-0000-0000000000cc';
+select pg_temp.person('00000000-0000-0000-0000-0000000000b1');
+select is((select count(*)::int from public.ai_stale_proposals() s where s = current_setting('t.m1')::uuid), 1, 'a new number after the approval: the link is no longer shown');
+select public.ai_close_proposal(current_setting('t.m1')::uuid, false, 'not sent');
+select public.ai_close_proposal(current_setting('t.c1')::uuid, true, 'made');
+reset role;
+select pg_temp.assistant('00000000-0000-0000-0000-0000000000b1', current_setting('t.g')::uuid);
+select set_config('t.m2', public.ai_propose('message', '{"channel":"email","body":"Bonjour"}', 'test', '00000000-0000-0000-0000-0000000000dc', public.ai_request_version('00000000-0000-0000-0000-0000000000dc'))::text, true);
+select set_config('t.c2', public.ai_propose('document', '{"type":"contract"}', 'test', '00000000-0000-0000-0000-0000000000dc', public.ai_request_version('00000000-0000-0000-0000-0000000000dc'))::text, true);
+reset role;
+update public.clients set email = 'other@example.test', address = 'Avenue 2' where id = '00000000-0000-0000-0000-0000000000cc';
+select pg_temp.person('00000000-0000-0000-0000-0000000000b1');
+select is(public.ai_claim_proposal(current_setting('t.m2')::uuid) ->> 'error', 'changed', 'another address before the approval voids the message');
+select is(public.ai_claim_proposal(current_setting('t.c2')::uuid) ->> 'error', 'changed', 'and the contract');
+reset role;
+select pg_temp.assistant('00000000-0000-0000-0000-0000000000b1', current_setting('t.g')::uuid);
+select set_config('t.m3', public.ai_propose('message', '{"channel":"email","body":"Bonjour"}', 'test', '00000000-0000-0000-0000-0000000000dc', public.ai_request_version('00000000-0000-0000-0000-0000000000dc'))::text, true);
+reset role;
+select public.anonymise_client('00000000-0000-0000-0000-0000000000cc', 'request');
+select is((select count(*)::int from public.ai_proposals where request_id = '00000000-0000-0000-0000-0000000000dc'), 0, 'an anonymised client leaves no proposal');
+select pg_temp.assistant('00000000-0000-0000-0000-0000000000b1', current_setting('t.g')::uuid);
+select throws_like($$select public.ai_propose('message', '{"channel":"email","body":"Bonjour"}', 'test', '00000000-0000-0000-0000-0000000000dc', public.ai_request_version('00000000-0000-0000-0000-0000000000dc'))$$, 'Target not found', 'and receives no new one');
+reset role;
 
 -- ---------------------------------------------------------------------------
 -- 7. Limits and cutting access

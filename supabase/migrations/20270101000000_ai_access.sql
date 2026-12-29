@@ -304,6 +304,23 @@ language sql stable security definer set search_path = '' as $$
    limit 50
 $$;
 
+-- Everything a contract or a receipt is made from. Its digest is the version of the proposal, and the claim returns it: the
+-- PDF is made from what was approved, whatever changes in the meantime.
+create function public.ai_document_inputs(p_request uuid, p_payload jsonb) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object(
+    'request', jsonb_build_object('reference', r.reference, 'package_slug', r.package_slug, 'service_type', r.service_type, 'quoted_price_cents', r.quoted_price_cents,
+                                  'agreed_price_cents', r.agreed_price_cents, 'agreed_currency', r.agreed_currency),
+    'client', jsonb_build_object('first_name', c.first_name, 'last_name', c.last_name, 'address', c.address),
+    'template', (select jsonb_build_object('title', d.title, 'body', d.body, 'version', d.version) from public.document_templates d
+                  where d.kind = case when p_payload ->> 'type' = 'receipt' then 'receipt' else 'contract' end order by d.version desc limit 1),
+    'deposit_share', (select a.value from public.app_settings a where a.key = 'deposit_share'),
+    'payment', (select jsonb_build_object('kind', p.kind, 'amount_cents', p.amount_cents, 'currency', p.currency, 'method', p.method, 'external_ref', p.external_ref,
+                                          'paid_at', p.paid_at, 'voided_at', p.voided_at)
+                  from public.payments p where p.request_id = r.id and p.id::text = p_payload ->> 'payment_id'))
+    from public.service_requests r join public.clients c on c.id = r.client_id where r.id = p_request
+$$;
+
 -- What a proposal is about, as it is now. Compared when a person approves: any difference voids the proposal. With
 -- p_lock the target stays locked until the end of the transaction, so nothing changes between the check and the write.
 -- Null: the target does not exist.
@@ -313,17 +330,25 @@ declare
   v text;
 begin
   if p_request is not null then
-    if p_lock then perform 1 from public.service_requests where id = p_request for update; end if;
-    -- A message does not depend on the state of the request: a note added meanwhile must not void it. For the rest, a
-    -- payment recorded meanwhile counts, although it does not move updated_at.
-    -- A contract is made from the client, the latest template and the deposit share: they count too.
-    select case when p_kind = 'message' then 'message' else md5(extract(epoch from r.updated_at) || '|' || coalesce((
-             select string_agg(p.id || ':' || coalesce(extract(epoch from p.voided_at)::text, ''), ',' order by p.id)
-               from public.payments p where p.request_id = r.id), '')
-             || case when p_kind = 'document' then (select '|' || extract(epoch from c.updated_at) from public.clients c where c.id = r.client_id)
-                  || coalesce((select '|' || string_agg(d.kind || d.version, ',' order by d.kind, d.version) from public.document_templates d), '')
-                  || coalesce((select '|' || a.value::text from public.app_settings a where a.key = 'deposit_share'), '') else '' end) end
-      into v from public.service_requests r where r.id = p_request;
+    if p_lock then
+      -- The client first, like a merge or an anonymisation. For every kind: changing a request, then writing its history,
+      -- updates it twice, and Postgres then checks the link to the client, which waits for whoever holds the client.
+      perform 1 from public.clients c where c.id = (select r.client_id from public.service_requests r where r.id = p_request) for share;
+      perform 1 from public.service_requests where id = p_request for update;
+    end if;
+    if p_kind = 'document' then
+      select md5(d::text) into v from public.ai_document_inputs(p_request, p_payload) d;
+    elsif p_kind = 'message' then
+      -- Who receives it, and at which address. Not the state of the request: a note added meanwhile must not void it.
+      select md5(c.id || '|' || coalesce(case when p_payload ->> 'channel' = 'email' then c.email::text else c.phone_e164 end, '')) into v
+        from public.service_requests r join public.clients c on c.id = r.client_id where r.id = p_request;
+    else
+      -- A payment recorded meanwhile counts, although it does not move updated_at.
+      select md5(extract(epoch from r.updated_at) || '|' || coalesce((
+               select string_agg(p.id || ':' || coalesce(extract(epoch from p.voided_at)::text, ''), ',' order by p.id)
+                 from public.payments p where p.request_id = r.id), ''))
+        into v from public.service_requests r where r.id = p_request;
+    end if;
     return v;
   end if;
   case p_kind
@@ -362,7 +387,7 @@ $$;
 
 -- p_seen: ai_request_version, read before the request. What the person sees as "before" is then true, and for the other
 -- kinds the database writes it itself.
--- Lock order everywhere: the target first, then the proposal.
+-- Lock order everywhere: clients, then requests, then proposals.
 create function public.ai_propose(p_kind text, p_payload jsonb, p_reason text, p_request uuid default null, p_seen text default null) returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -384,6 +409,7 @@ begin
     when 'template' then p_payload ->> 'code'
     when 'price' then (p_payload ->> 'service') || ':' || (p_payload ->> 'scope')
     when 'content' then p_payload ->> 'path'
+    when 'document' then p_request || ':' || coalesce(p_payload ->> 'type', '') || ':' || coalesce(p_payload ->> 'payment_id', '')
     else p_request::text end;
   if v_key is null or (p_request is not null and p_kind in ('client_merge', 'template', 'price', 'content')) then
     raise exception 'Invalid target' using errcode = '22023';
@@ -393,7 +419,11 @@ begin
   perform pg_advisory_xact_lock(hashtextextended('ai-proposal:' || p_kind || ':' || v_key, 0));
 
   v_version := public.ai_target_version(p_kind, v_payload, p_request, true);
-  if v_version is null then raise exception 'Target not found' using errcode = 'P0002'; end if;
+  if v_version is null or exists (
+       select 1 from public.clients c where c.anonymised_at is not null
+          and (c.id = (select r.client_id from public.service_requests r where r.id = p_request) or c.id::text in (v_payload ->> 'keep', v_payload ->> 'drop'))) then
+    raise exception 'Target not found' using errcode = 'P0002';
+  end if;
   if p_request is not null and p_seen is distinct from public.ai_target_version('close', '{}', p_request, false) then
     raise exception 'Target changed' using errcode = 'P0001';
   end if;
@@ -416,7 +446,7 @@ begin
   -- One being carried out also counts, until a person says how it ended.
   select id, grant_id into v_id, v_grant from public.ai_proposals
    where kind = p_kind and target_key = v_key and (status = 'pending' and expires_at > now() or status = 'running') limit 1;
-  if found and p_kind <> 'document' then
+  if found then
     -- The identifier only for the connection that proposed it.
     raise exception 'Already waiting: %', case when v_grant = public.ai_grant_id() then v_id::text else 'elsewhere' end using errcode = 'P0001';
   end if;
@@ -512,8 +542,10 @@ create function public.ai_mentions_client(p_emails text[], p_phones text[]) retu
 language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.clients
                   where lower(email::text) = any (p_emails)
-                     -- The last nine digits: the same number is written +243 81…, 00243 81…, +243 (0)81… or 081….
-                     or right(regexp_replace(coalesce(phone_e164, phone, ''), '\D', '', 'g'), 9) in (select right(x, 9) from unnest(p_phones) x where length(x) >= 9))
+                     -- Its last nine digits anywhere in a run of digits: the same number is written +243 81…, +243 (0)81… or
+                     -- 081…, and a year or another number may follow it.
+                     or length(regexp_replace(coalesce(phone_e164, phone, ''), '\D', '', 'g')) >= 8
+                        and exists (select 1 from unnest(p_phones) x where position(right(regexp_replace(coalesce(phone_e164, phone, ''), '\D', '', 'g'), 9) in x) > 0))
 $$;
 
 -- OAuth: exchange a code once. A second use revokes what the first one created.
@@ -733,6 +765,7 @@ declare
   v_staff uuid := public.ai_require_person();
   v public.ai_proposals;
   v_version text;
+  v_inputs jsonb;
 begin
   select * into v from public.ai_proposals where id = p_id;
   if not found or (v.staff_id <> v_staff and public.staff_role() <> 'admin') then return jsonb_build_object('error', 'missing'); end if;
@@ -740,6 +773,11 @@ begin
     raise exception 'Use ai_apply_proposal' using errcode = '42501';
   end if;
   v_version := public.ai_target_version(v.kind, v.payload, v.request_id, true);
+  if v.kind = 'document' then
+    -- Read once: what is compared is what is returned.
+    v_inputs := public.ai_document_inputs(v.request_id, v.payload);
+    v_version := md5(v_inputs::text);
+  end if;
   select * into v from public.ai_proposals where id = p_id for update;
   if not found or v.status <> 'pending' then return jsonb_build_object('error', 'decided'); end if;
   if v.expires_at < now() or v.target_version is distinct from v_version then
@@ -750,15 +788,17 @@ begin
     v.payload := v.payload || jsonb_build_object('body', left(trim(p_body), 4000));
   end if;
   update public.ai_proposals set status = 'running', payload = v.payload, decided_by = v_staff, decided_at = now() where id = p_id;
-  return jsonb_build_object('kind', v.kind, 'payload', v.payload, 'request_id', v.request_id, 'reason', v.reason);
+  return jsonb_build_object('kind', v.kind, 'payload', v.payload, 'request_id', v.request_id, 'reason', v.reason, 'inputs', v_inputs);
 end;
 $$;
 
--- Which waiting proposals are out of date, for the page where a person decides.
+-- Which proposals are out of date, for the page where a person decides: also a message taken but not sent yet, whose
+-- recipient changed.
 create function public.ai_stale_proposals() returns setof uuid
 language sql stable security definer set search_path = '' as $$
   select p.id from public.ai_proposals p
-   where p.status = 'pending' and (public.staff_role() = 'admin' or (p.staff_id = auth.uid() and public.staff_role() = 'agent'))
+   where (p.status = 'pending' or p.status = 'running' and p.kind = 'message')
+     and (public.staff_role() = 'admin' or (p.staff_id = auth.uid() and public.staff_role() = 'agent'))
      and p.target_version is distinct from public.ai_target_version(p.kind, p.payload, p.request_id, false)
 $$;
 
@@ -866,6 +906,7 @@ $$;
 create function public.ai_forget_client() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
+  -- Proposing and approving lock the client first (ai_target_version): one being written now waits, or is seen here.
   delete from public.ai_proposals p where p.request_id in (select id from public.service_requests where client_id = new.id)
      or p.payload ->> 'keep' = new.id::text or p.payload ->> 'drop' = new.id::text;
   return null;

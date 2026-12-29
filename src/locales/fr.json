@@ -1077,6 +1077,8 @@
   "admin.ai.approve-message": "Approuver pour l’envoyer",
   "admin.ai.message-taken": "Message approuvé. Envoyez-le depuis « À terminer ».",
   "admin.ai.message-not-logged": "Marqué comme envoyé, mais l’historique n’a pas pu être écrit : notez ce contact sur la demande.",
+  "admin.ai.recipient-changed": "Le destinataire ou son contact a changé depuis l’approbation. Ne l’envoyez pas : indiquez « Je ne l’ai pas envoyé », puis demandez un nouveau message.",
+  "admin.ai.taken-elsewhere": "Une autre personne s’en occupe. Fermez-le à sa place seulement après lui avoir demandé.",
   "admin.ai.to-finish": "À terminer",
   "admin.ai.taken-by": "Approuvé par {name} · {ago}",
   "admin.ai.check-first": "Cette opération a été interrompue. Vérifiez dans la demande, ou sur GitHub pour un contenu, si elle a eu lieu.",

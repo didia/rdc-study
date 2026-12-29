@@ -23,7 +23,7 @@ export function readContentItems(root = process.cwd()): ContentItem[] {
       const relative = path.relative(root, file).split(path.sep).join('/');
       return {
         collection, path: relative, slug: relative.replace(`data/${collection}/`, '').replace(/\.md$/, ''), title: String(data.title ?? ''), draft: data.draft === true,
-        deadline: day(data.deadline), verifiedAt: day(data.verifiedAt), sourceUrl: data.sourceUrl || null, recurring: data.recurring === true, date: day(data.date ?? data.updated),
+        deadline: day(data.deadline), verifiedAt: day(data.verifiedAt ?? data.reviewedAt), sourceUrl: data.sourceUrl || null, recurring: data.recurring === true, date: day(data.date ?? data.updated),
       };
     }),
   );
@@ -42,7 +42,7 @@ export function contentStatus(items: ContentItem[], now = Date.now()) {
     expiringSoon: open.filter((i) => i.deadline && i.deadline <= addDays(now, 21)).sort((a, b) => a.deadline!.localeCompare(b.deadline!)),
     unverified: open.filter((i) => !i.verifiedAt || i.verifiedAt < addDays(now, -90)),
     drafts: items.filter((i) => i.draft),
-    guidesToReview: items.filter((i) => i.collection === 'guides' && !i.draft && (i.verifiedAt ?? i.date ?? '') < addDays(now, -90)),
+    guidesToReview: items.filter((i) => i.collection === 'guides' && !i.draft && (i.verifiedAt ?? '') < addDays(now, -90)),
     lastArticle: articles[0]?.date ?? null,
   };
 }

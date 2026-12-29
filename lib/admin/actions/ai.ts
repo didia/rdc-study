@@ -10,16 +10,16 @@ import {canProposeContent, openContentPullRequest} from '../../ai/github';
 import {isAllowedRedirect, redirectMatches} from '../../ai/oauth';
 import {chosenPermissions} from '../../ai/policy';
 import {DATABASE_KINDS, type ProposalKind} from '../../ai/proposals';
-import {extractEmails, extractPhones} from '../../ai/text';
+import {digitRuns, extractEmails} from '../../ai/text';
 import {hashSecret, newSecret} from '../../ai/tokens';
 import {requireStaff} from '../auth';
 import {createSupabaseServiceClient} from '../db/server';
+import {makeContract, makeReceipt, type DocumentInputs} from '../document-files';
 import {nextFollowUpOnStatusChange} from '../followup';
 import type {FormState} from '../form-state';
 import {t} from '../i18n';
 import {getRequestOrigin} from '../origin';
 import {logContact} from './followup';
-import {generateContract, generateReceipt} from './documents';
 
 const uuid = z.string().uuid();
 const failed = (code?: string): FormState => ({error: t(code === '42501' ? 'admin.ai.second-factor' : 'admin.requests.failed')});
@@ -97,18 +97,14 @@ export async function answerAiConsent(input: {client: string; redirect: string; 
 
 // What acts outside the database runs after the claim. Everything else is applied by ai_apply_proposal, which checks and
 // writes in one transaction with the approver's own rights.
-async function execute(kind: string, p: Record<string, any>, id: string | null): Promise<FormState> {
+async function execute(ctx: Awaited<ReturnType<typeof requireStaff>>, kind: string, p: Record<string, any>, id: string | null, inputs: DocumentInputs | null): Promise<FormState> {
   switch (kind) {
-    case 'document': {
-      const data = new FormData();
-      data.set('id', id!);
-      if (p.type !== 'receipt') return generateContract(undefined, data);
-      data.set('paymentId', p.payment_id);
-      return generateReceipt(undefined, data);
-    }
+    case 'document':
+      // From what was approved, not from what the tables say now.
+      return p.type === 'receipt' ? makeReceipt(ctx, id!, inputs!) : makeContract(ctx, id!, inputs!);
     case 'content': {
       const text = `${p.path}\n${p.source}\n${p.summary}\n${p.evidence}`;
-      const {data: student, error} = await createSupabaseServiceClient().rpc('ai_mentions_client', {p_emails: extractEmails(text), p_phones: extractPhones(text)});
+      const {data: student, error} = await createSupabaseServiceClient().rpc('ai_mentions_client', {p_emails: extractEmails(text), p_phones: digitRuns(text)});
       if (error) return failed();
       if (student) return {error: t('admin.ai.content-student')};
       const pull = await openContentPullRequest({
@@ -185,7 +181,7 @@ export async function decideAiProposal(_prev: FormState, formData: FormData): Pr
   const text = formData.get('body');
   const {data, error} = await ctx.supabase.rpc('ai_claim_proposal', {p_id: id.data, ...(typeof text === 'string' ? {p_body: text} : {})});
   if (error) return failed(error.code);
-  const claim = data as {error?: string; kind: string; payload: Record<string, any>; request_id: string | null};
+  const claim = data as {error?: string; kind: string; payload: Record<string, any>; request_id: string | null; inputs: DocumentInputs | null};
   if (claim.error) return claimError(claim.error);
   // A message leaves from the person's own application. Taking it first means that one person sends it, once: the page now
   // shows them the link, and asks if it was sent.
@@ -196,7 +192,7 @@ export async function decideAiProposal(_prev: FormState, formData: FormData): Pr
 
   let result: FormState;
   try {
-    result = await execute(claim.kind, claim.payload, claim.request_id);
+    result = await execute(ctx, claim.kind, claim.payload, claim.request_id, claim.inputs);
   } catch (e) {
     // Nobody knows how far it went: it stays to be checked, on the same page.
     Sentry.captureException(e, {tags: {area: 'ai'}});

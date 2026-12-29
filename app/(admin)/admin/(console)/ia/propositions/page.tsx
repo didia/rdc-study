@@ -80,7 +80,11 @@ export default async function ProposalsPage() {
               <div key={p.id} id={p.id} className={styles.field}>
                 <h3>{kindLabel(p.kind)}{request && <> · <Link href={`/admin/demandes/${request.id}`}>{request.reference}</Link> {request.client?.first_name} {request.client?.last_name}</>}</h3>
                 <p className={styles.muted}>{t('admin.ai.taken-by', {name: (p.decider as {full_name: string} | null)?.full_name ?? '?', ago: timeAgo(p.decided_at)})}</p>
-                <AiFinishForm proposalId={p.id} message={messageOf(p, request)} body={(p.payload as any).body} />
+                {/* Only the person who took a message can send it: two links would be two messages. */}
+                <AiFinishForm
+                  proposalId={p.id} body={(p.payload as any).body} message={messageOf(p, request)}
+                  link={outdated.has(p.id) ? 'changed' : p.decided_by === profile.id ? 'yes' : 'other'}
+                />
               </div>
             );
           })}

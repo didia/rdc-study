@@ -8,7 +8,7 @@
 # Usage: npm run db:test:concurrency
 set -euo pipefail
 
-DB_CONTAINER="supabase_db_$(sed -n 's/^project_id *= *"\(.*\)"/\1/p' "$(dirname "$0")/../../config.toml")"
+DB_CONTAINER="${DB_CONTAINER:-supabase_db_$(sed -n 's/^project_id *= *"\(.*\)"/\1/p' "$(dirname "$0")/../../config.toml")}"
 AGENT=00000000-0000-0000-0000-0000000000c3
 KEEP=10000000-0000-0000-0000-0000000000c1
 DROP=10000000-0000-0000-0000-0000000000c2

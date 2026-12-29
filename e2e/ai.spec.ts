@@ -7,6 +7,7 @@ const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const service = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY!, {auth: {persistSession: false}});
 const run = Date.now();
 const user = {email: `ai-owner.${run}@example.test`, password: `e2e-${randomBytes(12).toString('hex')}`, name: `Owner ${run}`, secret: ''};
+const colleague = {...user, email: `ai-colleague.${run}@example.test`, name: `Colleague ${run}`};
 const student = {first: 'Mireille', last: `Test${String(run).replace(/\d/g, (d) => 'abcdefghij'[Number(d)])}`, email: `mireille.${run}@example.test`, phone: `+24381${String(run).slice(-7)}`};
 let reference = '';
 let token = '';
@@ -35,30 +36,35 @@ async function call(request: APIRequestContext, name: string, args: object = {})
   return {error: result.isError === true, text, data: text.startsWith('{') ? JSON.parse(text) : null};
 }
 
-async function signIn(page: Page, next = '/admin/ia') {
+async function signIn(page: Page, next = '/admin/ia', who = user) {
   await page.goto(next);
-  await page.getByLabel('Adresse e-mail').fill(user.email);
-  await page.getByLabel('Mot de passe').fill(user.password);
+  await page.getByLabel('Adresse e-mail').fill(who.email);
+  await page.getByLabel('Mot de passe').fill(who.password);
   await page.getByRole('button', {name: 'Se connecter'}).click();
   await expect(page).toHaveURL(/\/admin\/mfa/);
-  await page.locator('#code').fill(totp(user.secret));
+  await page.locator('#code').fill(totp(who.secret));
   await page.locator('button[type=submit]').click();
   await expect(page).not.toHaveURL(/\/admin\/mfa/);
 }
 
 test.describe.configure({mode: 'serial'});
 
-test.beforeAll(async () => {
-  const {data: created, error} = await service.auth.admin.createUser({email: user.email, password: user.password, email_confirm: true});
+async function createStaff(who: typeof user) {
+  const {data: created, error} = await service.auth.admin.createUser({email: who.email, password: who.password, email_confirm: true});
   if (error) throw error;
-  await service.from('staff_profiles').insert({id: created.user.id, full_name: user.name, role: 'admin'});
+  await service.from('staff_profiles').insert({id: created.user.id, full_name: who.name, role: 'admin'});
   const session = createClient(url, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {auth: {persistSession: false}});
-  await session.auth.signInWithPassword(user);
+  await session.auth.signInWithPassword(who);
   const {data: factor, error: enrolError} = await session.auth.mfa.enroll({factorType: 'totp'});
   if (enrolError) throw enrolError;
-  user.secret = factor.totp.secret;
-  const {error: verifyError} = await session.auth.mfa.challengeAndVerify({factorId: factor.id, code: totp(user.secret, Date.now() - 30_000)});
+  who.secret = factor.totp.secret;
+  const {error: verifyError} = await session.auth.mfa.challengeAndVerify({factorId: factor.id, code: totp(who.secret, Date.now() - 30_000)});
   if (verifyError) throw verifyError;
+}
+
+test.beforeAll(async () => {
+  await createStaff(user);
+  await createStaff(colleague);
 
   const {data: client} = await service.from('clients').insert({first_name: student.first, last_name: student.last, email: student.email, phone: student.phone, phone_e164: student.phone}).select('id').single();
   const {data: request} = await service.from('service_requests').insert({
@@ -128,7 +134,7 @@ test('it acts on internal work only, and the history says so', async ({page, req
   await expect(page.getByText(`${user.name}, via Claude Code`).first()).toBeVisible();
 });
 
-test('a proposal changes nothing until a person approves it', async ({page, request}) => {
+test('a proposal changes nothing until a person approves it', async ({page, request, browser}) => {
   const status = async () => (await service.from('service_requests').select('status').eq('reference', reference).single()).data!.status;
   const message = await call(request, 'prepare_message', {request: reference, template: 'first_contact', why: 'Première réponse'});
   expect(message.data.text).toContain('Bonjour Mireille');
@@ -158,6 +164,19 @@ test('a proposal changes nothing until a person approves it', async ({page, requ
   await card.getByRole('button', {name: 'Approuver pour l’envoyer'}).click();
   const toFinish = page.getByRole('region', {name: 'À terminer'});
   await expect(toFinish.getByRole('link', {name: /WhatsApp/})).toHaveAttribute('href', new RegExp(`wa\\.me/${student.phone.slice(1)}\\?text=.*relu`));
+  // A colleague sees that it is taken, without the link: it would be sent twice.
+  const other = await (await browser.newContext()).newPage();
+  await signIn(other, '/admin/ia/propositions', colleague);
+  await expect(other.getByRole('region', {name: 'À terminer'}).getByText('Une autre personne s’en occupe')).toBeVisible();
+  await expect(other.getByRole('link', {name: /WhatsApp/})).toHaveCount(0);
+  await other.context().close();
+  // And if the number changes meanwhile, nobody has the link any more.
+  await service.from('clients').update({phone_e164: '+243820000009'}).eq('email', student.email);
+  await page.reload();
+  await expect(toFinish.getByText('Le destinataire ou son contact a changé')).toBeVisible();
+  await expect(toFinish.getByRole('link', {name: /WhatsApp/})).toHaveCount(0);
+  await service.from('clients').update({phone_e164: student.phone}).eq('email', student.email);
+  await page.reload();
   await toFinish.getByRole('button', {name: 'Je l’ai envoyé'}).click();
   await expect.poll(async () => (await service.from('request_events').select('body').eq('type', 'contact_attempt').like('body', '%texte relu%')).data?.length).toBe(1);
   const closing = page.locator(`[id="${again.data.proposal}"]`);

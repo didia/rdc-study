@@ -144,7 +144,7 @@ export function AiDecisionForm({proposalId, message, body, canApprove, outdated}
 }
 
 // Approved, but it ends outside the console: a message to send, or something that was interrupted.
-export function AiFinishForm({proposalId, message, body}: {proposalId: string; message?: MessageTarget; body?: string}) {
+export function AiFinishForm({proposalId, message, body, link}: {proposalId: string; message?: MessageTarget; body?: string; link: 'yes' | 'other' | 'changed'}) {
   const [state, action, pending] = useActionState(decideAiProposal, undefined);
   const href = !message ? null : message.channel === 'email'
     ? message.email && `mailto:${message.email}?subject=${encodeURIComponent(`RDC Études – ${message.reference}`)}&body=${encodeURIComponent(body ?? '')}`
@@ -156,7 +156,9 @@ export function AiFinishForm({proposalId, message, body}: {proposalId: string; m
       {message
         ? <>
             <p className={styles.message} style={{whiteSpace: 'pre-wrap'}}>{body}</p>
-            {href
+            {link !== 'yes'
+              ? <p className={styles.alertInfo}>{t(link === 'changed' ? 'admin.ai.recipient-changed' : 'admin.ai.taken-elsewhere')}</p>
+              : href
               ? <div><a href={href} target="_blank" rel="noreferrer" className={styles.button}>{t(message.channel === 'email' ? 'admin.contact.open-email' : 'admin.contact.open-whatsapp')} ↗</a></div>
               : <p className={styles.alertInfo}>{t('admin.ai.no-contact')}</p>}
           </>

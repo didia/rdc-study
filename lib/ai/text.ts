@@ -10,6 +10,10 @@ export const extractEmails = (text: string) => [...new Set((text.match(EMAIL) ??
 export const extractPhones = (text: string) =>
   [...new Set((text.match(PHONE) ?? []).map((p) => p.replace(/\D/g, '').replace(/^00/, '')))];
 
+/** Every run of digits long enough to hold a phone number, whatever separates or surrounds them. The database looks inside. */
+export const digitRuns = (text: string) =>
+  [...new Set((text.match(/\d(?:[\s().,/+–-]*\d){7,}/g) ?? []).map((run) => run.replace(/\D/g, '')))];
+
 // A help to notice, not a protection: what an assistant can do is limited by the database, whatever a text says.
 const ORDERS = [
   /\b(ignore[zrs]?|oublie[zrs]?|disregard|forget)\b[\s\S]{0,60}\b(consignes?|instructions?|r[èe]gles?|rules?|prompts?|previous|pr[ée]c[ée]dent\w*)/i,

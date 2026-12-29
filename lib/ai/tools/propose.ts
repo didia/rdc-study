@@ -96,9 +96,11 @@ export const proposeTools = [
     input: z.object({
       request: requestArg, kind: z.enum(PAYMENT_KINDS.map((k) => k.code).filter((c) => c !== 'refund') as [string, ...string[]]), amount, currency: z.enum(CURRENCIES).default('USD'),
       method: z.enum(PAYMENT_METHODS.map((m) => m.code) as [string, ...string[]]), paid_at: z.iso.date(), external_ref: z.string().trim().max(120).optional(), note: z.string().trim().max(500).optional(), why,
+      version: z.string().max(64).optional().describe('« version » rendue par get_request : refuse la proposition si un paiement est arrivé depuis ta lecture'),
     }),
-    run: async ({request, why: reason, amount: value, ...args}, ctx) => {
-      const r = await seeRequest(ctx, request);
+    run: async ({request, why: reason, amount: value, version, ...args}, ctx) => {
+      const now = await seeRequest(ctx, request);
+      const r = {...now, version: version ?? now.version};
       if (args.paid_at > new Date().toISOString().slice(0, 10)) throw new ToolError('La date du paiement est dans le futur.');
       if (cents(value) === 0) throw new ToolError('Le montant doit être supérieur à zéro.');
       return propose(ctx, 'payment', {...args, amount_cents: cents(value)}, reason, r);
@@ -143,6 +145,7 @@ export const proposeTools = [
         if (effectivePrice(r) == null) throw new ToolError('Pas de prix : proposer d’abord un prix convenu.');
         return propose(ctx, 'document', {type: 'contract'}, args.why, r);
       }
+      if (!(await ctx.charge('finance.read'))) throw new ToolError('Un reçu demande le droit de lire les paiements, et sa limite du jour n’est peut-être plus disponible.');
       const payment = must(await ctx.db.from('payments').select('id, kind, amount_cents, currency, paid_at').eq('request_id', r.id).is('voided_at', null).neq('kind', 'refund').order('paid_at', {ascending: false}).limit(1))[0];
       if (!payment) throw new ToolError('Aucun paiement visible pour cette demande.');
       return propose(ctx, 'document', {type: 'receipt', payment_id: payment.id, payment_label: `${formatDate(payment.paid_at)}, ${kindLabel(payment.kind)} de ${formatCents(payment.amount_cents, payment.currency)}`}, args.why, r);

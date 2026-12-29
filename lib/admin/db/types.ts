@@ -1233,6 +1233,10 @@ export type Database = {
         Returns: string
       }
       ai_database_kind: { Args: { p_kind: string }; Returns: boolean }
+      ai_document_inputs: {
+        Args: { p_payload: Json; p_request: string }
+        Returns: Json
+      }
       ai_exchange_code: {
         Args: {
           p_access: string
