@@ -1,7 +1,7 @@
 ---
 draft: false
 title: Bourse d’excellence Emile Boutmy de SciencesPo en France
-deadline: 2023-04-10T12:22:29.466Z
+deadline: 2027-01-13T22:00:00.000Z
 excerpt: La bourse Émile Boutmy est une bourse d’excellence, attribuée aux
   meilleurs étudiants en fonction des priorités de recrutement et en accord avec
   le profil recherché pour chacun des programmes de l’Institut d’Études
@@ -16,76 +16,47 @@ levels:
   - graduate
 targetCountries:
   - fr
+sourceUrl: https://www.sciencespo.fr/students/en/fees-funding/bursaries-financial-aid/emile-boutmy-scholarship/
+verifiedAt: 2026-12-29
+recurring: true
 ---
+**Pour la rentrée 2027, seule la licence (« Collège universitaire ») est encore ouverte.** Les dates indiquées pour le master, le 18 octobre et le 29 novembre, sont passées.
+
 ## En quoi consiste la bourse ?
 
-La bourse peut prendre plusieurs formes selon la décision du Jury basé notamment sur le mérite et les critères sociaux.
+La bourse Émile Boutmy réduit les frais de scolarité de Sciences Po. Elle ne donne pas d’argent pour vivre.
 
-Pour la licence, la bourse peut être:
+* **Licence** : exonération totale, ou réduction de **9 500 €** sur les frais de scolarité. Elle est maintenue pendant l’année à l’étranger, en troisième année.
+* **Master** : réduction de **18 500 €** pour chacune des deux années.
 
-* Une bourse de scolarité de **13 000 €** par an pour les trois années du programme de premier cycle.
-* Une bourse de **8 800 €** par an pour les trois années du programme de premier cycle.
-* Une bourse de **6 000 €** par an pour les trois années du programme de premier cycle.
-* Une bourse de **3 600 €** par an pour les trois années du programme de premier cycle. 
+Vous pouvez la cumuler avec une bourse extérieure, comme Eiffel ou une bourse du gouvernement français. Vous ne pouvez pas la cumuler avec une autre bourse de Sciences Po ou de ses partenaires, par exemple celle de Mastercard.
 
-Pour le master, la bourse peut être:
+## Qui peut postuler ?
 
-* Une subvention de **12 200 €** par an pour couvrir les frais de scolarité pour les deux années du master.
+* Vous venez d’un pays hors de l’Union européenne et votre foyer ne paie pas d’impôts dans l’Union européenne.
+* Vous postulez à Sciences Po pour la première fois.
+* Vous êtes admis en licence ou en master. Sans admission, il n’y a pas de bourse.
 
-## Quels sont les critères de la bourse ?
-
-Pour être éligibles à la bourse, vous devez être originaire d’un État non membre de l’union européenne et admis au programme de premier cycle ou à la maîtrise. Vous devez donc avoir obtenu votre diplôme d’études secondaires ou licence hors union européenne.
-
-Cette bourse n’est donc pas automatiquement attribuée, vous devez premièrement vous inscrire à un programme offert par l’université et indiquer votre souhait de postuler directement dans votre formulaire de candidature dans la section ***Informations financières*** au baccalauréat ou à la maîtrise. 
-
-NB: 
-
-* En cas de redoublement, vous perdrez définitivement votre bourse. De même si vous reportez votre admission à une autre année.
-* Si vous ne validez pas votre année académique, votre bourse sera perdue.
-* Si vous avez obtenu une bourse et décidez de reporter votre admission, votre bourse sera perdue.
-* Si la bourse Émile Boutmy vous a déjà été refusée, il ne vous est pas possible de postuler à nouveau.
+Ne sont pas concernés, entre autres : les personnes qui ont aussi une nationalité de l’Union européenne, le doctorat, les masters en un an, les étudiants en échange et la plupart des doubles diplômes.
 
 ## Comment postuler ?
 
-Pour postuler, vous devez déposer votre candidature à SciencesPo <a href="https://admission.sciencespo.fr/applicants/login" target="_blank" rel="noopener noreferrer">en ligne.</a> Créez donc un compte et remplissez votre dossier de candidature.
+1. Déposez votre candidature sur le site de [Sciences Po](https://www.sciencespo.fr/admissions/fr/).
+2. Dans la partie « Informations financières » du formulaire, indiquez que vous demandez la bourse Émile Boutmy. **La bourse n’est jamais attribuée automatiquement**, et vous ne pourrez plus la demander après votre admission.
+3. Ajoutez votre test de langue si la formation en demande un.
+4. Vérifiez que votre dossier est complet : les dossiers incomplets sont écartés.
 
-Pour la licence, vous aurez besoin des documents suivants:
+**Dates limites pour 2027**
 
-* Un Curriculum Vitae (en français ou anglais selon la langue du programme); 
-* Tous les relevés de notes des trois dernières années d’études secondaires (y compris les notes du premier trimestre de l’année en cours);
-* Les résultats des épreuves anticipées du baccalauréat général français pour les élèves du système d’enseignement secondaire français;
-* Le diplôme de fin d’études secondaires et vos résultats finaux, si déjà obtenus. Sinon, ils seront à envoyer dès l’obtention; 
-* Une recommandation académique obligatoire (il est possible d’ajouter des recommandations académiques ou professionnelles facultatives);
-* Une photocopie d’une pièce d’identité : passeport ou carte d’identité;
-* Vous devez aussi écrire une lettre de motivation directement en ligne, dans l’espace prévu au sein du formulaire.
+* Licence, élèves d’un lycée étranger : **13 janvier 2027**. Résultats en avril.
+* Licence, élèves d’un lycée français (candidature par Parcoursup) : **1er avril 2027**.
 
-Pour le master, vous aurez besoin des documents suivants:
+## À savoir
 
-* Un Curriculum Vitae;
-* Les relevés de notes officiels de toutes vos études supérieures. Les formats acceptés de relevés de notes sont les suivants : relevés de notes originaux scannés, relevés de notes officiels en version électronique ou copies d’écran de toutes vos notes incluant bien le nom de votre établissement. La Direction des admissions se réserve le droit de vous réclamer les originaux de tous vos relevés de notes;
-* Une traduction officielle ou non, de l’ensemble des relevés de notes, si ces documents ne sont ni en français ni en anglais;
-* <a href="https://www.sciencespo.fr/admissions/fr/master-international-langue.html" target="_blank" rel="noreferrer noopener">Les tests de langue (le cas échéant);</a>
-* <a href="https://www.sciencespo.fr/admissions/fr/master-france-recommendations.html" target="_blank" rel="noreferrer noopener">Deux recommandations académiques;</a>
-* Une attestation officielle (signée et tamponnée) de votre université indiquant votre moyenne cumulée du premier cycle, et le cas échéant une attestation de votre <a href="https://www.sciencespo.fr/admissions/fr/master-moyenne.html" target="_blank" rel="noreferrer noopener">moyenne cumulée en master</a>. Si vous avez étudié dans plusieurs établissements, vous devez joindre une attestation de moyenne par établissement;
-* Le mémoire de fin d’étude (facultatif);
-* Si vous postulez à deux programmes (un programme de double diplôme et un programme de master), les documents doivent être joints en langue originale, accompagnés, le cas échéant, d’une traduction officielle ou non, en anglais uniquement.
+* Si vous ne validez pas votre année, vous perdez la bourse.
+* Si vous reportez votre entrée à l’année suivante, vous perdez aussi la bourse.
+* Si vous continuez en master à Sciences Po, la bourse est renouvelée.
 
-Pour votre demande de bourse, il est possible que les documents suivants vous soient demandés: La déclaration de revenus des deux parents, fiche de paie, certificat de divorce, indemnités de chômage, documents relatifs à la pension alimentaire, pension alimentaire, pensions de retraite, certificat de décès, leur test de langue avant la date limite de candidature de la bourse.
+## Comment pouvons-nous vous aider ?
 
-**NB: Ne présentez que les documents que vous possédez et qui répondent à votre situation !**
-
-**Délais**
-
-* Date limite pour **le programme de premier cycle (candidats des écoles secondaires étrangères)** : 22 février 2023.
-* Date limite pour **le programme de premier cycle (candidats des écoles secondaires françaises)** : 10 avril 2023.
-* Date limite pour le **programme de master** : 30 novembre 2022.
-
-**Aucune demande de candidature ne sera acceptée après la date limite.**
-
-Pour plus d’informations sur la bourse Emile Boutmy, nous vous invitons à consulter <a href="https://www.sciencespo.fr/students/fr/financer/bourses-aides-financieres/boutmy.html" target="_blank" rel="noreferrer noopener">le site internet de la bourse.</a> soit par téléphone au +33 (0)1 45 49 50 82.
-
-En ce qui concerne l’admission en général, vous pouvez consulter <a href="https://www.sciencespo.fr/com/sciencespo-guide-candidat-fr.pd" target="_blank" rel="noreferrer noopener">le guide du candidat à SciencesPo.</a>
-
-**Comment pouvons-nous vous aider ?**
-
-Si vous souhaitez bénéficier de la bourse d’excellence Emile Boutmy de SciencesPo en France mais ne savez pas comment faire, vous pouvez [solliciter être accompagné(e) par un mentor RDC ETUDES](https://www.rdcetudes.com/assistance-process). Nous pouvons vous aider à vous inscrire à l'Université et à postuler pour la Bourse.
+Vous ne savez pas comment préparer votre candidature ? [Demandez l’aide d’un mentor RDC Études](https://www.rdcetudes.com/accompagnement).
