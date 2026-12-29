@@ -7,8 +7,8 @@ import {getStaffContext} from '@/lib/admin/auth';
 import {t} from '@/lib/admin/i18n';
 import {getRequestOrigin} from '@/lib/admin/origin';
 import {hasRole} from '@/lib/admin/roles';
-import {isAllowedRedirect, redirectMatches, resourceOk} from '@/lib/ai/oauth';
-import {PERMISSIONS, permissionsForRole} from '@/lib/ai/policy';
+import {isAllowedRedirect, receiver, redirectMatches, resourceOk} from '@/lib/ai/oauth';
+import {PERMISSIONS, requestedPermissions} from '@/lib/ai/policy';
 
 // An application (Claude, ChatGPT) sends its user here to ask for access. Sign-in and second factor come first.
 export default async function ConnectPage({searchParams}: {searchParams: Promise<Record<string, string | string[] | undefined>>}) {
@@ -39,13 +39,16 @@ export default async function ConnectPage({searchParams}: {searchParams: Promise
     && one('code_challenge_method') === 'S256' && /^[A-Za-z0-9_-]{43}$/.test(one('code_challenge')) && resourceOk(one('resource') || null, await getRequestOrigin());
   if (!valid) return problem('admin.ai.consent-invalid');
 
-  const url = new URL(target);
+  const to = receiver(target);
   return (
-    <AuthCard title={t('admin.ai.consent-title')} lead={t('admin.ai.consent-lead', {app: client[0].name, account: ctx.profile.full_name})}>
-      <p>{t('admin.ai.consent-address')} <strong>{url.host || url.protocol}</strong></p>
+    <AuthCard title={t('admin.ai.consent-title')} lead={t('admin.ai.consent-lead', {app: to.known ?? client[0].name, account: ctx.profile.full_name})}>
+      <p className={to.known ? styles.alertInfo : styles.alertError}>
+        {t(to.known ? 'admin.ai.consent-known' : to.local ? 'admin.ai.consent-local' : 'admin.ai.consent-unknown', {app: to.known ?? client[0].name})}
+      </p>
+      <p>{t('admin.ai.consent-address')} <strong style={{overflowWrap: 'anywhere'}}>{target}</strong></p>
       <AiConsentForm
         request={{client: one('client_id'), redirect: target, challenge: one('code_challenge'), state: one('state')}}
-        options={permissionsForRole(ctx.profile.role).map((code) => ({code, label: PERMISSIONS[code].label, byDefault: PERMISSIONS[code].byDefault}))}
+        options={requestedPermissions(one('scope'), ctx.profile.role).map((code) => ({code, label: PERMISSIONS[code].label, byDefault: PERMISSIONS[code].byDefault}))}
       />
     </AuthCard>
   );

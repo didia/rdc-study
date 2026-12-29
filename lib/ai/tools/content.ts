@@ -1,17 +1,26 @@
 import fs from 'fs';
 import path from 'path';
-import {randomBytes} from 'crypto';
 import matter from 'gray-matter';
 import {z} from 'zod';
 
 import {contentProblems, internalLinks, localImages, type ContentCollection} from '@/lib/content-schema';
-import {canProposeContent, openContentPullRequest} from '../github';
 import {extractEmails, extractPhones} from '../text';
-import {tool, ToolError, type ToolContext} from './types';
+import {propose} from './propose';
+import {tool, ToolError} from './types';
 
 const ROOT = process.cwd();
 /** Only Markdown under the three content folders: no code, no configuration, no way up. */
 export const CONTENT_PATH = /^data\/(scholarships|articles|guides)\/(?:[a-z0-9][a-z0-9-]*\/)?[a-z0-9][a-z0-9-]*\.md$/;
+
+/** Only looks under public/images: a path that climbs out is a missing image, whatever is there. */
+function imageExists(src: string): boolean {
+  try {
+    const file = path.resolve(ROOT, 'public', `.${decodeURIComponent(src)}`);
+    return file.startsWith(path.join(ROOT, 'public', 'images') + path.sep) && fs.existsSync(file);
+  } catch {
+    return false;
+  }
+}
 
 export function checkContent(file: string, source: string, today = new Date().toISOString().slice(0, 10)): string[] {
   const match = CONTENT_PATH.exec(file);
@@ -28,7 +37,7 @@ export function checkContent(file: string, source: string, today = new Date().to
   const problems = contentProblems(collection, parsed.data);
   if (parsed.content.trim().length < 200) problems.push('Texte trop court (200 caractères au moins)');
   if (/<\s*(script|iframe|object|embed|form|style)\b|javascript:|\son\w+\s*=/i.test(source)) problems.push('HTML actif interdit');
-  if (localImages(parsed.data.thumbnail, parsed.content).some((src) => !fs.existsSync(path.join(ROOT, 'public', decodeURI(src))))) problems.push('Une image citée n’existe pas');
+  if (localImages(parsed.data.thumbnail, parsed.content).some((src) => !imageExists(src))) problems.push('Une image citée n’existe pas');
   if (internalLinks(parsed.content).some((link) => link.includes('..'))) problems.push('Lien interne invalide');
   if (collection === 'scholarships') {
     if (!parsed.data.sourceUrl) problems.push('sourceUrl : page officielle obligatoire');
@@ -36,12 +45,6 @@ export function checkContent(file: string, source: string, today = new Date().to
     if (!verified || verified > today) problems.push('verifiedAt : jour où la page officielle a été lue');
   }
   return problems;
-}
-
-async function refuseStudentContacts(ctx: ToolContext, text: string) {
-  const {data, error} = await ctx.service.rpc('ai_mentions_client', {p_emails: extractEmails(text), p_phones: extractPhones(text)});
-  if (error) throw new Error(error.message);
-  if (data) throw new ToolError('Refusé : ce texte contient le contact d’un étudiant.');
 }
 
 export const contentTools = [
@@ -58,19 +61,14 @@ export const contentTools = [
   }),
   tool({
     name: 'propose_content', title: 'Proposer un contenu', permission: 'content.propose', readOnly: false,
-    description: 'Ouvre une pull request avec un fichier Markdown complet. Rien n’est publié avant qu’une personne la fusionne. Source officielle uniquement ; n’invente jamais une date ; aucun nom ni contact d’étudiant.',
-    input: z.object({path: z.string().max(200), source: z.string().min(100).max(60_000), summary: z.string().trim().min(5).max(120), evidence: z.string().trim().min(10).max(3000).describe('Pour chaque date et condition : adresse officielle et citation exacte')}),
+    description: 'Prépare un fichier Markdown complet. Rien ne sort de la console avant qu’une personne ait relu le texte ; la pull request est créée à ce moment. Source officielle uniquement ; n’invente jamais une date ; aucun nom, histoire ou contact d’étudiant.',
+    input: z.object({path: z.string().max(200), source: z.string().min(100).max(60_000), summary: z.string().trim().min(5).max(120), evidence: z.string().trim().min(10).max(3000).describe('Pour chaque date et condition : adresse officielle et citation exacte. Sera public')}),
     run: async (args, ctx) => {
       const problems = checkContent(args.path, args.source);
       if (problems.length) throw new ToolError(`À corriger :\n- ${problems.join('\n- ')}`);
-      await refuseStudentContacts(ctx, `${args.source}\n${args.summary}\n${args.evidence}`);
-      if (!canProposeContent()) throw new ToolError('Le contenu est valide mais GITHUB_CONTENT_TOKEN n’est pas configuré sur le site.');
-      const slug = path.basename(args.path, '.md').slice(0, 50);
-      const pull = await openContentPullRequest({
-        path: args.path, content: args.source, title: `Contenu : ${args.summary}`, branch: `content/${slug}-${randomBytes(3).toString('hex')}`,
-        body: `${args.evidence}\n\nProposé depuis la console par un assistant (${ctx.grant.name}). Vérifier chaque date sur la page officielle avant de fusionner.`,
-      });
-      return {pull_request: pull.url, status: 'En attente des contrôles et d’une fusion par une personne'};
+      // The repository is public: a branch is a publication. A person reads everything first, and is shown the contacts.
+      const all = `${args.path}\n${args.source}\n${args.summary}\n${args.evidence}`;
+      return propose(ctx, 'content', {...args, contacts: [...extractEmails(all), ...extractPhones(all)].slice(0, 30)}, `Contenu : ${args.summary}`);
     },
   }),
 ];

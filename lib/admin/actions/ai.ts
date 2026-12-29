@@ -1,21 +1,24 @@
 'use server';
 
-import {revalidatePath} from 'next/cache';
+import {randomBytes} from 'crypto';
+import {revalidatePath, updateTag} from 'next/cache';
 import {z} from 'zod';
 
+import {PRICES_TAG} from '../../prices';
+import {canProposeContent, openContentPullRequest} from '../../ai/github';
 import {isAllowedRedirect, redirectMatches} from '../../ai/oauth';
-import {completePermissions} from '../../ai/policy';
+import {chosenPermissions} from '../../ai/policy';
+import {DATABASE_KINDS, type ProposalKind} from '../../ai/proposals';
+import {extractEmails, extractPhones} from '../../ai/text';
 import {hashSecret, newSecret} from '../../ai/tokens';
 import {requireStaff} from '../auth';
+import {createSupabaseServiceClient} from '../db/server';
+import {nextFollowUpOnStatusChange} from '../followup';
 import type {FormState} from '../form-state';
 import {t} from '../i18n';
 import {getRequestOrigin} from '../origin';
-import {changeStatus} from './requests';
 import {logContact} from './followup';
 import {generateContract, generateReceipt} from './documents';
-import {recordPayment, setAgreedPrice} from './payments';
-import {savePrice} from './prices';
-import {saveTemplate} from './settings';
 
 const uuid = z.string().uuid();
 const failed = (code?: string): FormState => ({error: t(code === '42501' ? 'admin.ai.second-factor' : 'admin.requests.failed')});
@@ -42,7 +45,7 @@ export type TokenState = (NonNullable<FormState> & {token?: string}) | undefined
 export async function createAiToken(_prev: TokenState, formData: FormData): Promise<TokenState> {
   const {supabase, profile} = await requireStaff('agent');
   const name = z.string().trim().min(2).max(60).safeParse(formData.get('name'));
-  const permissions = completePermissions(formData.getAll('permission').map(String), profile.role);
+  const permissions = chosenPermissions(formData.getAll('permission').map(String), profile.role);
   if (!name.success || !permissions.length) return {error: t('admin.ai.token-invalid')};
   const token = newSecret();
   const {error} = await supabase.rpc('ai_create_token', {p_name: name.data, p_permissions: permissions, p_hash: hashSecret(token)});
@@ -82,7 +85,7 @@ export async function answerAiConsent(input: {client: string; redirect: string; 
     url.searchParams.set('error', 'access_denied');
     return {url: url.toString()};
   }
-  const permissions = completePermissions(input.permissions, profile.role);
+  const permissions = chosenPermissions(input.permissions, profile.role);
   if (!permissions.length) return {error: t('admin.ai.token-invalid')};
   const code = newSecret();
   const {error} = await supabase.rpc('ai_create_code', {p_hash: hashSecret(code), p_client: parsed.data.client, p_redirect: parsed.data.redirect, p_challenge: parsed.data.challenge, p_permissions: permissions});
@@ -91,43 +94,50 @@ export async function answerAiConsent(input: {client: string; redirect: string; 
   return {url: url.toString()};
 }
 
-const form = (values: Record<string, unknown>) => {
-  const data = new FormData();
-  for (const [key, value] of Object.entries(values)) if (value !== null && value !== undefined) data.set(key, String(value));
-  return data;
-};
-
-// Runs an approved proposal with the approver's own rights, through the same actions as the console's forms.
-async function execute(ctx: Awaited<ReturnType<typeof requireStaff>>, kind: string, p: Record<string, any>, requestId: string | null): Promise<FormState> {
-  const id = requestId;
+// What acts outside the database runs after the claim. Everything else is applied by ai_apply_proposal, which checks and
+// writes in one transaction with the approver's own rights.
+async function execute(kind: string, p: Record<string, any>, id: string | null, via: string): Promise<FormState> {
   switch (kind) {
     case 'message':
       return logContact({id: id!, channel: p.channel, note: p.body.slice(0, 2000)});
-    case 'close':
-      return changeStatus(undefined, form({id, status: p.status, lostReason: p.lost_reason, reason: p.note, followUp: 'auto'}));
-    case 'agreed_price':
-      return setAgreedPrice(undefined, form({id, amount: p.amount, currency: p.currency, reason: p.note}));
-    case 'payment':
-      return recordPayment(undefined, form({id, kind: p.kind, amount: p.amount, currency: p.currency, method: p.method, paidAt: p.paid_at, externalRef: p.external_ref, note: p.note}));
-    case 'price': {
-      const {data} = await ctx.supabase.from('service_prices').select('amount_cents').eq('service_type', p.service).eq('scope', p.scope).maybeSingle();
-      if ((data?.amount_cents ?? null) !== p.before_cents) return {error: t('admin.ai.changed')};
-      return savePrice(undefined, form({serviceType: p.service, scope: p.scope, amount: p.amount, reason: p.note}));
+    case 'document': {
+      const data = new FormData();
+      data.set('id', id!);
+      if (p.type !== 'receipt') return generateContract(undefined, data);
+      data.set('paymentId', p.payment_id);
+      return generateReceipt(undefined, data);
     }
-    case 'template': {
-      const {data} = await ctx.supabase.from('message_templates').select('id, body_fr, label').eq('code', p.code).maybeSingle();
-      if ((data?.id ?? null) !== p.id || (data && (data.body_fr !== p.before?.body || data.label !== p.before?.label))) return {error: t('admin.ai.changed')};
-      return saveTemplate(undefined, form({id: p.id ?? '', code: p.code, label: p.label, channel: p.channel, body: p.body, active: 'on'}));
+    case 'content': {
+      const text = `${p.path}\n${p.source}\n${p.summary}\n${p.evidence}`;
+      const {data: student, error} = await createSupabaseServiceClient().rpc('ai_mentions_client', {p_emails: extractEmails(text), p_phones: extractPhones(text)});
+      if (error) return failed();
+      if (student) return {error: t('admin.ai.content-student')};
+      const pull = await openContentPullRequest({
+        path: p.path, content: p.source, title: `Contenu : ${p.summary}`, branch: `content/${p.path.split('/').pop().replace('.md', '').slice(0, 50)}-${randomBytes(3).toString('hex')}`,
+        body: `${p.evidence}\n\nPréparé par un assistant (${via}) et relu dans la console. Vérifier chaque date sur la page officielle avant de fusionner.`,
+      });
+      return {success: pull.url};
     }
-    case 'client_merge': {
-      const {error} = await ctx.supabase.rpc('merge_clients', {p_keep: p.keep, p_drop: p.drop});
-      revalidatePath('/admin/clients');
-      return error ? failed() : {success: t('admin.requests.saved')};
-    }
-    case 'document':
-      return p.type === 'receipt' ? generateReceipt(undefined, form({id, paymentId: p.payment_id})) : generateContract(undefined, form({id}));
     default:
       return failed();
+  }
+}
+
+const APPLY_ERRORS: [string, string][] = [
+  ['currency cannot change', 'admin.payments.currency-locked'], ['reason is required to override', 'admin.payments.override-needs-reason'],
+  ['payments_external_ref_uq', 'admin.payments.duplicate'], ['lost reason', 'admin.ai.lost-reason'],
+];
+
+function refreshAfter(kind: string, requestId: string | null) {
+  revalidatePath('/admin/ia/propositions');
+  if (requestId) {
+    for (const path of ['/admin/demandes', `/admin/demandes/${requestId}`, '/admin/paiements']) revalidatePath(path);
+  }
+  if (kind === 'client_merge') revalidatePath('/admin/clients');
+  if (kind === 'template') revalidatePath('/admin/modeles');
+  if (kind === 'price') {
+    updateTag(PRICES_TAG);
+    for (const path of ['/', '/nos-services', '/assistance-process', '/admin/tarifs']) revalidatePath(path);
   }
 }
 
@@ -141,25 +151,51 @@ export async function decideAiProposal(_prev: FormState, formData: FormData): Pr
     return error || !data ? {error: t('admin.ai.decided')} : {success: t('admin.ai.refused')};
   }
 
+  const {data: proposal} = await ctx.supabase.from('ai_proposals').select('kind, payload, via, request_id').eq('id', id.data).maybeSingle();
+  if (!proposal) return {error: t('admin.ai.decided')};
+  const claimError = (code: string): FormState => {
+    revalidatePath('/admin/ia/propositions');
+    return {error: t(code === 'changed' ? 'admin.ai.changed' : 'admin.ai.decided')};
+  };
+
+  if (DATABASE_KINDS.includes(proposal.kind as ProposalKind)) {
+    let followUp: ReturnType<typeof nextFollowUpOnStatusChange> = {set: false};
+    if (proposal.kind === 'close') {
+      const status = (proposal.payload as {status: string}).status;
+      const {data: row} = await ctx.supabase.from('request_statuses').select('stage').eq('code', status).maybeSingle();
+      followUp = nextFollowUpOnStatusChange(row?.stage, status, 'auto');
+    }
+    const {data, error} = await ctx.supabase.rpc('ai_apply_proposal', {
+      p_id: id.data, p_set_follow_up: followUp.set, ...(followUp.set && followUp.value ? {p_follow_up: followUp.value.toISOString()} : {}),
+    });
+    if (error) {
+      const known = APPLY_ERRORS.find(([text]) => error.message.includes(text));
+      return known ? {error: t(known[1])} : failed(error.code);
+    }
+    const code = (data as {error?: string}).error;
+    if (code) return claimError(code);
+    refreshAfter(proposal.kind, proposal.request_id);
+    return {success: t('admin.ai.applied')};
+  }
+
+  if (proposal.kind === 'content' && !canProposeContent()) return {error: t('admin.ai.content-not-configured')};
   const {data, error} = await ctx.supabase.rpc('ai_claim_proposal', {p_id: id.data});
   if (error) return failed(error.code);
   const claim = data as {error?: string; kind: string; payload: Record<string, any>; request_id: string | null};
-  if (claim.error) {
-    revalidatePath('/admin/ia/propositions');
-    return {error: t(claim.error === 'changed' ? 'admin.ai.changed' : 'admin.ai.decided')};
-  }
+  if (claim.error) return claimError(claim.error);
   // A person may correct a message before sending it: the history keeps what was really sent.
   const text = formData.get('body');
   if (claim.kind === 'message' && typeof text === 'string' && text.trim()) claim.payload.body = text.trim();
 
   let result: FormState;
   try {
-    result = await execute(ctx, claim.kind, claim.payload, claim.request_id);
+    result = await execute(claim.kind, claim.payload, claim.request_id, proposal.via);
   } catch (e) {
     await ctx.supabase.rpc('ai_close_proposal', {p_id: id.data, p_ok: false, p_result: t('admin.ai.interrupted')});
     throw e;
   }
   await ctx.supabase.rpc('ai_close_proposal', {p_id: id.data, p_ok: !result?.error, p_result: result?.error ?? result?.success ?? ''});
-  revalidatePath('/admin/ia/propositions');
-  return result?.error ? {error: result.error} : {success: claim.kind === 'message' ? t('admin.ai.message-logged') : t('admin.ai.applied')};
+  refreshAfter(claim.kind, claim.request_id);
+  if (result?.error) return {error: result.error};
+  return {success: claim.kind === 'message' ? t('admin.ai.message-logged') : claim.kind === 'content' ? t('admin.ai.content-opened', {url: result?.success ?? ''}) : t('admin.ai.applied')};
 }

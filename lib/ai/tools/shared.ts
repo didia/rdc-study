@@ -1,5 +1,6 @@
 import {z} from 'zod';
 
+import {visitorLabel} from '../text';
 import {ToolError, type ToolContext} from './types';
 
 // Columns are always named: the assistant's database role refuses `*` (contacts are not granted).
@@ -33,7 +34,7 @@ export async function findRequest(ctx: ToolContext, value: string): Promise<AiRe
 }
 
 export const requestLink = (ctx: ToolContext, id: string) => `${ctx.baseUrl}/admin/demandes/${id}`;
-export const clientName = (r: {client: {first_name: string; last_name: string} | null}) => (r.client ? `${r.client.first_name} ${r.client.last_name}` : '');
+export const clientName = (r: {client: {first_name: string; last_name: string} | null}) => (r.client ? [visitorLabel(r.client.first_name), visitorLabel(r.client.last_name)].filter(Boolean).join(' ') : '');
 
 export async function statusMap(ctx: ToolContext) {
   const rows = must(await ctx.db.from('request_statuses').select('code, label_fr, stage, sort_order, is_active').order('sort_order'));

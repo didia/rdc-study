@@ -9,6 +9,9 @@ export async function register() {
       enabled: process.env.NODE_ENV === 'production',
       tracesSampleRate: 0.1,
       beforeSend: scrubSensitiveEvent,
+      beforeSendTransaction: scrubSensitiveEvent,
+      // Requests carry students' words and tokens: their bodies are never read.
+      dataCollection: {httpBodies: [], databaseQueryData: false, mcp: {inputs: false, outputs: false}},
     });
   }
 }

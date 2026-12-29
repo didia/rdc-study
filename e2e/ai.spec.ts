@@ -7,7 +7,7 @@ const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const service = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY!, {auth: {persistSession: false}});
 const run = Date.now();
 const user = {email: `ai-owner.${run}@example.test`, password: `e2e-${randomBytes(12).toString('hex')}`, name: `Owner ${run}`, secret: ''};
-const student = {first: 'Mireille', last: `Test${run}`, email: `mireille.${run}@example.test`, phone: `+24381${String(run).slice(-7)}`};
+const student = {first: 'Mireille', last: `Test${String(run).replace(/\d/g, (d) => 'abcdefghij'[Number(d)])}`, email: `mireille.${run}@example.test`, phone: `+24381${String(run).slice(-7)}`};
 let reference = '';
 let token = '';
 
@@ -139,14 +139,25 @@ test('a proposal changes nothing until a person approves it', async ({page, requ
   expect(close.error, close.text).toBe(false);
   expect(await status()).toBe('contacted');
 
+  // Someone edits the request while the page is open: that proposal can no longer be applied.
   await signIn(page, '/admin/ia/propositions');
+  const outdated = page.locator(`[id="${close.data.proposal}"]`);
+  await expect(outdated.getByRole('button', {name: 'Approuver'})).toBeEnabled();
+  await service.from('service_requests').update({destination_country: 'Belgique'}).eq('reference', reference);
+  await outdated.getByRole('button', {name: 'Approuver'}).click();
+  await expect.poll(async () => (await service.from('ai_proposals').select('status').eq('id', close.data.proposal).single()).data!.status).toBe('void');
+  expect(await status()).toBe('contacted');
+  const again = await call(request, 'propose_close', {request: reference, status: 'lost_failed', lost_reason: 'other', why: 'Relu après la modification'});
+  expect(again.error, again.text).toBe(false);
+
+  await page.goto('/admin/ia/propositions');
   const card = page.locator(`[id="${message.data.proposal}"]`);
   await expect(card.getByRole('link', {name: /WhatsApp/})).toHaveAttribute('href', new RegExp(`wa\\.me/${student.phone.slice(1)}`));
-  const closing = page.locator(`[id="${close.data.proposal}"]`);
+  const closing = page.locator(`[id="${again.data.proposal}"]`);
   await expect(closing).toContainText('Échec');
   await closing.getByRole('button', {name: 'Approuver'}).click();
   await expect.poll(status).toBe('lost_failed');
-  expect((await call(request, 'list_proposals', {status: 'done'})).text).toContain(close.data.proposal);
+  expect((await call(request, 'list_proposals', {status: 'done'})).text).toContain(again.data.proposal);
 });
 
 test('an application connects with OAuth, and a code or a refresh token works once', async ({page, request}) => {
@@ -163,6 +174,7 @@ test('an application connects with OAuth, and a code or a refresh token works on
   await page.route('https://claude.ai/**', (route) => route.fulfill({body: 'back in the app'}));
   await signIn(page, `/admin/ia/connecter?${query(redirect)}`);
   await expect(page.getByText('Claude demande à agir')).toBeVisible();
+  await expect(page.getByText(redirect)).toBeVisible();
   await page.getByRole('button', {name: 'Autoriser'}).click();
   await page.waitForURL(/^https:\/\/claude\.ai\//);
   const back = new URL(page.url());
@@ -180,6 +192,15 @@ test('an application connects with OAuth, and a code or a refresh token works on
   // Reusing an old refresh token means it leaked: the whole connection is cut.
   expect((await exchange({grant_type: 'refresh_token', refresh_token: tokens.refresh_token})).status()).toBe(400);
   expect((await rpc(request, 'tools/list', {}, renewed.access_token)).status).toBe(401);
+
+  // Anyone can register an application called "Claude": the page must show where the access really goes.
+  const other = 'https://not-claude.example/cb';
+  const impostor = await (await request.post(metadata.registration_endpoint, {data: {client_name: 'Claude', redirect_uris: [other]}})).json();
+  const asked = query(other);
+  asked.set('client_id', impostor.client_id);
+  await page.goto(`/admin/ia/connecter?${asked}`);
+  await expect(page.getByText(other)).toBeVisible();
+  await expect(page.locator('[class*="alertError"]')).toBeVisible();
 
   await page.goto(`/admin/ia/connecter?${query('https://evil.example/cb')}`);
   await expect(page.getByText('Demande de connexion invalide')).toBeVisible();

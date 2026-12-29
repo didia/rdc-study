@@ -27,6 +27,18 @@ describe('scrubSensitiveEvent', () => {
     expect(intake.request.data).toBeUndefined();
   });
 
+  it('covers the assistants: tool arguments and credentials never leave', () => {
+    for (const path of ['/api/mcp', '/api/ai/oauth/token', '/api/ai/oauth/register', '/api/cron/digest']) {
+      const event: any = {
+        request: {url: `https://x.test${path}?code=SECRET`, data: 'refresh_token=SECRET', headers: {authorization: 'Bearer SECRET'}},
+        contexts: {trace: {data: {'http.request.body.data': 'SECRET', 'url.query': 'SECRET', 'http.url': 'https://x.test/a?SECRET', 'http.method': 'POST'}}},
+      };
+      const out: any = scrubSensitiveEvent(event);
+      expect(JSON.stringify(out), path).not.toContain('SECRET');
+      expect(out.contexts.trace.data['http.method']).toBe('POST');
+    }
+  });
+
   it('keeps search terms and tokens out of the whole serialized event', () => {
     const event: any = {
       request: {

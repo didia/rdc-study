@@ -33,7 +33,7 @@ create table public.ai_access (
 
 create table public.ai_oauth_clients (
   id            text primary key,
-  name          text not null check (length(name) between 1 and 100),
+  name          text not null check (length(trim(name)) between 1 and 100),
   redirect_uris text[] not null check (cardinality(redirect_uris) between 1 and 10),
   created_at    timestamptz not null default now()
 );
@@ -44,7 +44,7 @@ create table public.ai_grants (
   staff_id     uuid not null references public.staff_profiles (id) on delete cascade,
   kind         text not null check (kind in ('token', 'oauth')),
   client_id    text references public.ai_oauth_clients (id) on delete cascade,
-  name         text not null check (length(trim(name)) between 2 and 100),
+  name         text not null check (length(trim(name)) between 1 and 100),
   permissions  text[] not null,
   created_at   timestamptz not null default now(),
   expires_at   timestamptz not null default now() + interval '90 days',
@@ -52,6 +52,8 @@ create table public.ai_grants (
   revoked_at   timestamptz
 );
 create index ai_grants_staff_idx on public.ai_grants (staff_id, created_at desc);
+-- One live connection per application and person.
+create unique index ai_grants_live_oauth_uq on public.ai_grants (staff_id, client_id) where revoked_at is null and client_id is not null;
 
 -- Only SHA-256 hashes are stored: a copy of the database gives no usable token.
 create table public.ai_tokens (
@@ -81,11 +83,12 @@ create table public.ai_proposals (
   staff_id          uuid not null references public.staff_profiles (id) on delete cascade,
   grant_id          uuid references public.ai_grants (id) on delete set null,
   via               text not null,
-  kind              text not null check (kind in ('close', 'agreed_price', 'payment', 'price', 'template', 'client_merge', 'document', 'message')),
-  payload           jsonb not null check (jsonb_typeof(payload) = 'object' and pg_column_size(payload) < 20000),
+  kind              text not null check (kind in ('close', 'agreed_price', 'payment', 'price', 'template', 'client_merge', 'document', 'message', 'content')),
+  payload           jsonb not null check (jsonb_typeof(payload) = 'object' and pg_column_size(payload) < case when kind = 'content' then 300000 else 20000 end),
   reason            text not null check (length(trim(reason)) between 3 and 1000),
   request_id        uuid references public.service_requests (id) on delete cascade,
-  target_updated_at timestamptz,
+  target_key        text not null,  -- what it is about: one waiting proposal of each kind per target
+  target_version    text not null,  -- what the target looked like: see ai_target_version
   status            text not null default 'pending' check (status in ('pending', 'running', 'done', 'failed', 'refused', 'void')),
   decided_by        uuid references public.staff_profiles (id) on delete set null,
   decided_at        timestamptz,
@@ -104,7 +107,7 @@ create table public.ai_actions (
   via        text not null,
   tool       text not null,
   permission text not null,
-  outcome    text not null default 'started' check (outcome in ('started', 'ok', 'refused', 'error')),
+  outcome    text not null default 'started' check (outcome in ('started', 'ok', 'refused', 'denied', 'error')),
   request_id uuid references public.service_requests (id) on delete set null,
   created_at timestamptz not null default now()
 );
@@ -170,7 +173,7 @@ $$;
 -- What an assistant can reach. Phone, email, address and free form answers are not granted at all.
 -- ---------------------------------------------------------------------------
 
-grant execute on function public.ai_can(text), public.ai_staff_id() to ai_assistant;
+grant execute on function public.ai_can(text), public.ai_staff_id(), public.ai_grant_id() to ai_assistant;
 
 grant select (id, first_name, last_name, origin_country, preferred_channel, created_at, anonymised_at) on public.clients to ai_assistant;
 grant select (id, reference, client_id, service_type, destination_country, package_slug, status, status_reason, lost_reason, has_dispute,
@@ -180,11 +183,14 @@ grant update (status, status_reason, next_follow_up_at, assigned_to, delivery_ch
 grant select (id, request_id, type, from_status, to_status, channel, body, metadata, actor_id, created_at, via) on public.request_events to ai_assistant;
 grant insert (request_id, type, channel, body, metadata, actor_id) on public.request_events to ai_assistant;
 grant select (id, full_name, role, active) on public.staff_profiles to ai_assistant;
-grant select on public.request_statuses, public.lost_reasons, public.message_templates, public.service_prices to ai_assistant;
+grant select (code, label_fr, stage, sort_order, is_active) on public.request_statuses to ai_assistant;
+grant select (code, label_fr, sort_order, is_active) on public.lost_reasons to ai_assistant;
+grant select (id, code, label, channel, body_fr, sort_order, is_active, updated_at) on public.message_templates to ai_assistant;
+grant select (service_type, scope, amount_cents, currency, updated_at) on public.service_prices to ai_assistant;
 grant select (id, request_id, kind, amount_cents, currency, method, paid_at, voided_at) on public.payments to ai_assistant;
-grant select on public.request_paid to ai_assistant;
-grant select (id, staff_id, kind, payload, reason, request_id, status, result, created_at, decided_at, expires_at) on public.ai_proposals to ai_assistant;
-grant select on public.job_runs to ai_assistant;
+grant select (request_id, currency, net_cents) on public.request_paid to ai_assistant;
+grant select (id, grant_id, kind, reason, request_id, status, result, created_at, decided_at, expires_at) on public.ai_proposals to ai_assistant;
+grant select (job, started_at, finished_at, ok) on public.job_runs to ai_assistant;
 
 alter table public.ai_settings      enable row level security;
 alter table public.ai_access        enable row level security;
@@ -211,8 +217,9 @@ create policy ai_lost_reasons_select on public.lost_reasons for select to ai_ass
 create policy ai_templates_select on public.message_templates for select to ai_assistant using (public.ai_can('ops.read'));
 create policy ai_prices_select on public.service_prices for select to ai_assistant using (public.ai_can('ops.read'));
 create policy ai_payments_select on public.payments for select to ai_assistant using (public.ai_can('finance.read'));
+-- A connection sees what it proposed itself, not what a more privileged one of the same person did.
 create policy ai_proposals_own on public.ai_proposals for select to ai_assistant
-  using (staff_id = public.ai_staff_id() and public.ai_can('ops.propose'));
+  using (grant_id = public.ai_grant_id() and (public.ai_can('ops.propose') or public.ai_can('content.propose')));
 create policy ai_jobs_select on public.job_runs for select to ai_assistant using (public.ai_can('platform.read'));
 
 grant execute on function public.fn_funnel(timestamptz, timestamptz), public.reached_status(uuid, text, text[]),
@@ -297,44 +304,127 @@ language sql stable security definer set search_path = '' as $$
    limit 50
 $$;
 
-create function public.ai_propose(p_kind text, p_payload jsonb, p_reason text, p_request uuid default null) returns uuid
+-- What a proposal is about, as it is now. Compared when a person approves: any difference voids the proposal. With
+-- p_lock the target stays locked until the end of the transaction, so nothing changes between the check and the write.
+-- Null: the target does not exist.
+create function public.ai_target_version(p_kind text, p_payload jsonb, p_request uuid, p_lock boolean) returns text
+language plpgsql security definer set search_path = '' as $$
+declare
+  v text;
+begin
+  if p_request is not null then
+    if p_lock then perform 1 from public.service_requests where id = p_request for update; end if;
+    -- A message does not depend on the state of the request: a note added meanwhile must not void it. For the rest, a
+    -- payment recorded meanwhile counts, although it does not move updated_at.
+    select case when p_kind = 'message' then 'message' else md5(extract(epoch from r.updated_at) || '|' || coalesce((
+             select string_agg(p.id || ':' || coalesce(extract(epoch from p.voided_at)::text, ''), ',' order by p.id)
+               from public.payments p where p.request_id = r.id), '')) end
+      into v from public.service_requests r where r.id = p_request;
+    return v;
+  end if;
+  case p_kind
+    when 'client_merge' then
+      -- Same order as merge_clients, so that two merges cannot deadlock.
+      if p_lock then perform 1 from public.clients where id in ((p_payload ->> 'keep')::uuid, (p_payload ->> 'drop')::uuid) order by id for update; end if;
+      select case when count(*) = 2 then md5(string_agg(c.id || ':' || extract(epoch from c.updated_at), ',' order by c.id)) end
+        into v from public.clients c where c.id in ((p_payload ->> 'keep')::uuid, (p_payload ->> 'drop')::uuid);
+    when 'template' then
+      if p_lock then perform 1 from public.message_templates where code = p_payload ->> 'code' for update; end if;
+      select coalesce(max(m.id || ':' || extract(epoch from m.updated_at)), 'none') into v from public.message_templates m where m.code = p_payload ->> 'code';
+    when 'price' then
+      if p_lock then perform 1 from public.service_prices where service_type = p_payload ->> 'service' and scope = p_payload ->> 'scope' for update; end if;
+      select coalesce(max(s.amount_cents || ':' || extract(epoch from s.updated_at)), 'none') into v
+        from public.service_prices s where s.service_type = p_payload ->> 'service' and s.scope = p_payload ->> 'scope';
+    when 'content' then
+      v := 'content';
+    else
+      raise exception 'A request is required' using errcode = '22023';
+  end case;
+  return v;
+end;
+$$;
+
+-- p_seen: the updated_at of the request the assistant read. What the person sees as "before" is then true, and for the
+-- other kinds the database writes it itself.
+create function public.ai_propose(p_kind text, p_payload jsonb, p_reason text, p_request uuid default null, p_seen timestamptz default null) returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare
   v_id uuid;
-  v_target timestamptz;
+  v_payload jsonb := p_payload;
+  v_key text;
+  v_version text;
 begin
-  if not public.ai_can('ops.propose') then
+  if not public.ai_can(case when p_kind = 'content' then 'content.propose' else 'ops.propose' end) then
     raise exception 'Not allowed' using errcode = '42501';
   end if;
-  if p_request is not null then
-    -- The lock makes two assistants asking at the same moment wait for each other.
-    select updated_at into v_target from public.service_requests where id = p_request for update;
-    if not found then raise exception 'Request not found' using errcode = 'P0002'; end if;
-    -- One at a time per request: two waiting messages would be sent twice, two waiting payments recorded twice.
-    select id into v_id from public.ai_proposals
-     where request_id = p_request and kind = p_kind and status = 'pending' and expires_at > now() limit 1;
-    if found and p_kind <> 'document' then
-      raise exception 'Already waiting: %', v_id using errcode = 'P0001';
-    end if;
+  if p_kind = 'client_merge' then
+    if (p_payload ->> 'keep')::uuid = (p_payload ->> 'drop')::uuid then raise exception 'Two different clients are needed' using errcode = '22023'; end if;
+    v_payload := v_payload || jsonb_build_object('keep', (p_payload ->> 'keep')::uuid, 'drop', (p_payload ->> 'drop')::uuid);
+  end if;
+  v_key := case p_kind
+    when 'client_merge' then least(v_payload ->> 'keep', v_payload ->> 'drop') || ':' || greatest(v_payload ->> 'keep', v_payload ->> 'drop')
+    when 'template' then p_payload ->> 'code'
+    when 'price' then (p_payload ->> 'service') || ':' || (p_payload ->> 'scope')
+    when 'content' then p_payload ->> 'path'
+    else p_request::text end;
+  if v_key is null or (p_request is not null and p_kind in ('client_merge', 'template', 'price', 'content')) then
+    raise exception 'Invalid target' using errcode = '22023';
+  end if;
+  -- Two assistants asking at the same moment wait for each other.
+  perform pg_advisory_xact_lock(hashtextextended('ai-proposal:' || p_kind || ':' || v_key, 0));
+
+  v_version := public.ai_target_version(p_kind, v_payload, p_request, true);
+  if v_version is null then raise exception 'Target not found' using errcode = 'P0002'; end if;
+  if p_request is not null and p_seen is distinct from (select updated_at from public.service_requests where id = p_request) then
+    raise exception 'Target changed' using errcode = 'P0001';
+  end if;
+  if p_kind = 'client_merge' then
+    v_payload := v_payload || jsonb_build_object(
+      'keep_name', (select first_name || ' ' || last_name from public.clients where id = (v_payload ->> 'keep')::uuid),
+      'drop_name', (select first_name || ' ' || last_name from public.clients where id = (v_payload ->> 'drop')::uuid));
+  elsif p_kind = 'template' then
+    v_payload := v_payload || jsonb_build_object('before', (select jsonb_build_object('label', label, 'body', body_fr, 'channel', channel, 'active', is_active)
+                                                              from public.message_templates where code = v_key));
+  elsif p_kind = 'price' then
+    v_payload := v_payload || jsonb_build_object('before_cents', (select amount_cents from public.service_prices
+                                                                   where service_type = p_payload ->> 'service' and scope = p_payload ->> 'scope'));
+  end if;
+
+  -- An outdated proposal can no longer be approved: the new one takes its place.
+  update public.ai_proposals set status = 'void', result = 'changed', decided_at = now()
+   where kind = p_kind and target_key = v_key and status = 'pending' and target_version is distinct from v_version;
+  -- One at a time per target: two waiting messages would be sent twice, two waiting payments recorded twice.
+  select id into v_id from public.ai_proposals
+   where kind = p_kind and target_key = v_key
+     and (status = 'pending' and expires_at > now() or status = 'running' and decided_at > now() - interval '15 minutes') limit 1;
+  if found and p_kind <> 'document' then
+    raise exception 'Already waiting: %', v_id using errcode = 'P0001';
   end if;
   if (select count(*) from public.ai_proposals where staff_id = auth.uid() and status = 'pending' and expires_at > now()) >= 50 then
     raise exception 'Too many proposals are waiting' using errcode = 'P0001';
   end if;
-  insert into public.ai_proposals (staff_id, grant_id, via, kind, payload, reason, request_id, target_updated_at)
-  select g.staff_id, g.id, g.name, p_kind, p_payload, p_reason, p_request, v_target
+  insert into public.ai_proposals (staff_id, grant_id, via, kind, payload, reason, request_id, target_key, target_version)
+  select g.staff_id, g.id, g.name, p_kind, v_payload, p_reason, p_request, v_key, v_version
     from public.ai_grants g where g.id = public.ai_grant_id()
   returning id into v_id;
   return v_id;
 end;
 $$;
 
--- An assistant can take back its own pending proposal.
+-- How much waits for this person, whatever connection proposed it: numbers only.
+create function public.ai_waiting() returns table (waiting int, oldest timestamptz)
+language sql stable security definer set search_path = '' as $$
+  select count(*)::int, min(created_at) from public.ai_proposals
+   where staff_id = auth.uid() and status = 'pending' and expires_at > now() and public.ai_can('ops.read')
+$$;
+
+-- A connection can take back its own pending proposal.
 create function public.ai_withdraw(p_id uuid) returns boolean
 language plpgsql security definer set search_path = '' as $$
 begin
-  if not public.ai_can('ops.propose') then raise exception 'Not allowed' using errcode = '42501'; end if;
+  if not (public.ai_can('ops.propose') or public.ai_can('content.propose')) then raise exception 'Not allowed' using errcode = '42501'; end if;
   update public.ai_proposals set status = 'void', result = 'withdrawn', decided_at = now()
-   where id = p_id and staff_id = auth.uid() and status = 'pending';
+   where id = p_id and grant_id = public.ai_grant_id() and status = 'pending';
   return found;
 end;
 $$;
@@ -381,11 +471,11 @@ begin
   if not (p_permission = any (v_grant.permissions)) then
     v_error := 'denied';
   elsif (select count(*) from public.ai_actions where staff_id = v_grant.staff_id and permission = p_permission
-            and outcome <> 'refused' and created_at > now() - interval '24 hours') >= p_limit then
+            and outcome <> 'denied' and created_at > now() - interval '24 hours') >= p_limit then
     v_error := 'limit';
   end if;
   insert into public.ai_actions (staff_id, grant_id, via, tool, permission, outcome)
-  values (v_grant.staff_id, v_grant.id, v_grant.name, p_tool, p_permission, case when v_error is null then 'started' else 'refused' end)
+  values (v_grant.staff_id, v_grant.id, v_grant.name, p_tool, p_permission, case when v_error is null then 'started' else 'denied' end)
   returning id into v_id;
   return case when v_error is null then jsonb_build_object('id', v_id) else jsonb_build_object('error', v_error) end;
 end;
@@ -397,7 +487,7 @@ language sql security definer set search_path = '' as $$
    where id = p_id and outcome = 'started'
 $$;
 
--- Content written by an assistant must not contain a student's contact details.
+-- Asked when a person approves content, never on behalf of the assistant: the answer would tell it who is a client.
 create function public.ai_mentions_client(p_emails text[], p_phones text[]) returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.clients
@@ -420,7 +510,15 @@ begin
     return null;
   end if;
   if v_code.expires_at < now() or v_code.redirect_uri <> p_redirect or v_code.code_challenge <> p_challenge then return null; end if;
-  -- One live connection per application and person.
+  -- Access may have been closed since the person consented. The lock makes a removal happening now wait, then cut this too.
+  perform 1 from public.ai_access where staff_id = v_code.staff_id for share;
+  if not found or not (select enabled from public.ai_settings)
+     or not exists (select 1 from public.staff_profiles p where p.id = v_code.staff_id and p.active
+                       and v_code.permissions <@ public.ai_permissions_for(p.role)) then
+    return null;
+  end if;
+  -- One live connection per application and person, even if two codes are exchanged at the same moment.
+  perform pg_advisory_xact_lock(hashtextextended('ai-connect:' || v_code.staff_id || p_client, 0));
   update public.ai_grants set revoked_at = now() where staff_id = v_code.staff_id and client_id = p_client and revoked_at is null;
   insert into public.ai_grants (staff_id, kind, client_id, name, permissions)
   select v_code.staff_id, 'oauth', c.id, c.name, v_code.permissions from public.ai_oauth_clients c where c.id = p_client
@@ -495,7 +593,9 @@ begin
     raise exception 'AI access is not open for this person' using errcode = '42501';
   end if;
   if coalesce(cardinality(p_permissions), 0) = 0
-     or not (p_permissions <@ public.ai_permissions_for((select role from public.staff_profiles where id = p_staff))) then
+     or not (p_permissions <@ public.ai_permissions_for((select role from public.staff_profiles where id = p_staff)))
+     -- Never added silently: the person must have ticked reading too.
+     or (p_permissions && array['ops.act', 'ops.propose', 'contacts.read', 'finance.read'] and not 'ops.read' = any (p_permissions)) then
     raise exception 'Invalid permissions' using errcode = '42501';
   end if;
 end;
@@ -566,6 +666,7 @@ begin
     raise exception 'Not allowed' using errcode = '42501';
   end if;
   update public.ai_settings set enabled = p_enabled, actions_enabled = p_enabled and p_actions, updated_at = now(), updated_by = auth.uid() where id;
+  if not p_enabled then delete from public.ai_oauth_codes where used_at is null; end if;
   insert into public.audit_events (actor_id, type, metadata) values (auth.uid(), 'ai_switches', jsonb_build_object('enabled', p_enabled, 'actions', p_enabled and p_actions));
 end;
 $$;
@@ -581,12 +682,14 @@ begin
   else
     delete from public.ai_access where staff_id = p_staff;
     update public.ai_grants set revoked_at = now() where staff_id = p_staff and revoked_at is null;
+    delete from public.ai_oauth_codes where staff_id = p_staff and used_at is null;
   end if;
   insert into public.audit_events (actor_id, type, metadata) values (v_admin, 'ai_access', jsonb_build_object('staff', p_staff, 'allowed', p_allowed));
 end;
 $$;
 
--- Takes a proposal for execution, once. Void if its request changed since, or if it is too old.
+-- Takes a proposal for execution, once. Void if its target changed since, or if it is too old. The target stays locked
+-- until the end of the transaction.
 create function public.ai_claim_proposal(p_id uuid) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -596,15 +699,21 @@ begin
   select * into v from public.ai_proposals where id = p_id for update;
   if not found or (v.staff_id <> v_staff and public.staff_role() <> 'admin') then return jsonb_build_object('error', 'missing'); end if;
   if v.status <> 'pending' then return jsonb_build_object('error', 'decided'); end if;
-  -- A message does not depend on the state of the request: a note added meanwhile must not void it.
-  if v.expires_at < now() or (v.kind <> 'message' and v.request_id is not null and v.target_updated_at is distinct from
-       (select updated_at from public.service_requests where id = v.request_id)) then
+  if v.expires_at < now() or v.target_version is distinct from public.ai_target_version(v.kind, v.payload, v.request_id, true) then
     update public.ai_proposals set status = 'void', result = 'changed', decided_by = v_staff, decided_at = now() where id = p_id;
     return jsonb_build_object('error', 'changed');
   end if;
   update public.ai_proposals set status = 'running', decided_by = v_staff, decided_at = now() where id = p_id;
   return jsonb_build_object('kind', v.kind, 'payload', v.payload, 'request_id', v.request_id, 'reason', v.reason);
 end;
+$$;
+
+-- Which waiting proposals are out of date, for the page where a person decides.
+create function public.ai_stale_proposals() returns setof uuid
+language sql stable security definer set search_path = '' as $$
+  select p.id from public.ai_proposals p
+   where p.status = 'pending' and (public.staff_role() = 'admin' or (p.staff_id = auth.uid() and public.staff_role() = 'agent'))
+     and p.target_version is distinct from public.ai_target_version(p.kind, p.payload, p.request_id, false)
 $$;
 
 create function public.ai_close_proposal(p_id uuid, p_ok boolean, p_result text default null) returns void
@@ -626,6 +735,59 @@ begin
   update public.ai_proposals set status = 'refused', result = left(p_note, 500), decided_by = auth.uid(), decided_at = now()
    where id = p_id and status = 'pending' and (staff_id = auth.uid() or public.staff_role() = 'admin');
   return found;
+end;
+$$;
+
+-- Approves and applies in one transaction, with the approver's own rights (invoker: row security and the usual triggers
+-- apply). If anything fails, nothing is written and the proposal still waits. Messages, documents and content are not
+-- here: they act outside the database.
+create function public.ai_apply_proposal(p_id uuid, p_follow_up timestamptz default null, p_set_follow_up boolean default false) returns jsonb
+language plpgsql set search_path = '' as $$
+declare
+  c jsonb := public.ai_claim_proposal(p_id);
+  p jsonb := c -> 'payload';
+  v_request uuid := (c ->> 'request_id')::uuid;
+  v_stage text;
+begin
+  if c ? 'error' then return c; end if;
+  case c ->> 'kind'
+    when 'close' then
+      select stage into v_stage from public.request_statuses where code = p ->> 'status' and is_active;
+      if not found then raise exception 'Unknown status' using errcode = 'P0001'; end if;
+      if v_stage = 'lost' and not exists (select 1 from public.lost_reasons where code = p ->> 'lost_reason' and is_active) then
+        raise exception 'A lost reason is required' using errcode = 'P0001';
+      end if;
+      update public.service_requests set status = p ->> 'status', status_reason = p ->> 'note',
+             lost_reason = case when v_stage = 'lost' then p ->> 'lost_reason' else lost_reason end,
+             next_follow_up_at = case when p_set_follow_up then p_follow_up else next_follow_up_at end
+       where id = v_request;
+    when 'agreed_price' then
+      perform public.set_agreed_price(v_request, (p ->> 'amount_cents')::int, p ->> 'currency', p ->> 'note');
+    when 'payment' then
+      insert into public.payments (request_id, kind, amount_cents, currency, method, external_ref, paid_at, recorded_by, note)
+      values (v_request, p ->> 'kind', (p ->> 'amount_cents')::int, p ->> 'currency', p ->> 'method', nullif(p ->> 'external_ref', ''),
+              (p ->> 'paid_at')::date + time '12:00', auth.uid(), nullif(p ->> 'note', ''));
+    when 'price' then
+      if public.staff_role() <> 'admin' then raise exception 'Not allowed' using errcode = '42501'; end if;
+      perform public.set_service_price(p ->> 'service', p ->> 'scope', (p ->> 'amount_cents')::int, p ->> 'note');
+    when 'template' then
+      if public.staff_role() <> 'admin' then raise exception 'Not allowed' using errcode = '42501'; end if;
+      if p -> 'before' = 'null'::jsonb then
+        insert into public.message_templates (code, label, channel, body_fr) values (p ->> 'code', p ->> 'label', p ->> 'channel', p ->> 'body');
+      else
+        -- A template switched off stays off.
+        update public.message_templates set label = p ->> 'label', channel = p ->> 'channel', body_fr = p ->> 'body' where code = p ->> 'code';
+      end if;
+    when 'client_merge' then
+      perform public.merge_clients((p ->> 'keep')::uuid, (p ->> 'drop')::uuid);
+      perform public.ai_close_proposal(p_id, true, 'merged');
+      return c;
+    else
+      raise exception 'This kind is not applied here' using errcode = '22023';
+  end case;
+  if not found and c ->> 'kind' in ('close', 'template') then raise exception 'Not allowed' using errcode = '42501'; end if;
+  perform public.ai_close_proposal(p_id, true, 'applied');
+  return c;
 end;
 $$;
 
@@ -671,11 +833,13 @@ end;
 $$;
 
 grant execute on function public.ai_can(text), public.ai_staff_id(), public.ai_contact(uuid), public.ai_client_duplicates(),
-  public.ai_tick_step(uuid, timestamptz, jsonb, text, boolean, text), public.ai_propose(text, jsonb, text, uuid), public.ai_withdraw(uuid) to ai_assistant;
+  public.ai_tick_step(uuid, timestamptz, jsonb, text, boolean, text), public.ai_propose(text, jsonb, text, uuid, timestamptz), public.ai_withdraw(uuid),
+  public.ai_grant_id(), public.ai_waiting() to ai_assistant;
 
 grant execute on function public.ai_create_token(text, text[], text), public.ai_create_code(text, text, text, text, text[]), public.ai_client_info(text),
   public.ai_revoke(uuid), public.ai_set_switches(boolean, boolean), public.ai_set_access(uuid, boolean), public.ai_claim_proposal(uuid),
-  public.ai_close_proposal(uuid, boolean, text), public.ai_refuse_proposal(uuid, text) to authenticated;
+  public.ai_close_proposal(uuid, boolean, text), public.ai_refuse_proposal(uuid, text), public.ai_stale_proposals(),
+  public.ai_apply_proposal(uuid, timestamptz, boolean) to authenticated;
 
 grant execute on function public.ai_authenticate(text), public.ai_begin(uuid, text, text, int), public.ai_finish(bigint, text, uuid),
   public.ai_mentions_client(text[], text[]), public.ai_exchange_code(text, text, text, text, text, text), public.ai_refresh(text, text, text, text),

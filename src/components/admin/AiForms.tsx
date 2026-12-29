@@ -4,6 +4,7 @@ import {useActionState, useState} from 'react';
 
 import {answerAiConsent, createAiToken, decideAiProposal, revokeAiGrant, setAiAccess, setAiSwitches} from '@/lib/admin/actions/ai';
 import {t} from '@/lib/admin/i18n';
+import {NEEDS_READING} from '@/lib/ai/policy';
 import styles from './admin.module.scss';
 import {Feedback} from './Feedback';
 
@@ -37,11 +38,17 @@ export function AiAccessForm({staffId, name, allowed}: {staffId: string; name: s
 }
 
 function PermissionChoices({options}: {options: PermissionOption[]}) {
+  const [chosen, setChosen] = useState(() => options.filter((p) => p.byDefault).map((p) => p.code));
+  // Reading goes with the rights that need it, in both directions and in view of the person.
+  const toggle = (code: string, on: boolean) => setChosen((before) => {
+    if (!on) return before.filter((c) => c !== code && !(code === 'ops.read' && NEEDS_READING.some((n) => n === c)));
+    return [...before, code, ...(NEEDS_READING.some((n) => n === code) && !before.includes('ops.read') ? ['ops.read'] : [])];
+  });
   return (
     <fieldset style={{border: 0, padding: 0, margin: 0}}>
       <legend className={styles.label}>{t('admin.ai.permissions')}</legend>
       {options.map((p) => (
-        <label key={p.code} className={styles.checkLine}><input type="checkbox" name="permission" value={p.code} defaultChecked={p.byDefault} /> {p.label}</label>
+        <label key={p.code} className={styles.checkLine}><input type="checkbox" name="permission" value={p.code} checked={chosen.includes(p.code)} onChange={(e) => toggle(p.code, e.target.checked)} /> {p.label}</label>
       ))}
     </fieldset>
   );
@@ -111,7 +118,7 @@ export function AiConsentForm({request, options}: {request: {client: string; red
 
 export type MessageTarget = {channel: 'whatsapp' | 'email'; phoneE164: string | null; email: string | null; reference: string; clientName: string};
 
-export function AiDecisionForm({proposalId, message, body, canApprove}: {proposalId: string; message?: MessageTarget; body?: string; canApprove: boolean}) {
+export function AiDecisionForm({proposalId, message, body, canApprove, outdated}: {proposalId: string; message?: MessageTarget; body?: string; canApprove: boolean; outdated?: boolean}) {
   const [state, action, pending] = useActionState(decideAiProposal, undefined);
   const [text, setText] = useState(body ?? '');
   const href = !message ? null : message.channel === 'email'
@@ -131,9 +138,9 @@ export function AiDecisionForm({proposalId, message, body, canApprove}: {proposa
         </div>
       )}
       <Feedback state={state} />
-      {!canApprove && <p className={styles.alertInfo}>{t('admin.ai.admin-only')}</p>}
+      {!canApprove && !outdated && <p className={styles.alertInfo}>{t('admin.ai.admin-only')}</p>}
       <div className={styles.headerActions}>
-        <button type="submit" name="decision" value="approve" className={message ? styles.buttonSecondary : styles.button} disabled={pending || !canApprove}>{t(message ? 'admin.ai.mark-sent' : 'admin.ai.approve')}</button>
+        <button type="submit" name="decision" value="approve" className={message ? styles.buttonSecondary : styles.button} disabled={pending || !canApprove || outdated}>{t(message ? 'admin.ai.mark-sent' : 'admin.ai.approve')}</button>
         <button type="submit" name="decision" value="refuse" className={styles.buttonSecondary} disabled={pending}>{t('admin.ai.refuse')}</button>
       </div>
     </form>

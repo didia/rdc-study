@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(62);
+select plan(88);
 
 -- ---------------------------------------------------------------------------
 -- 1. The exact list of what an assistant can reach. If this test fails, a migration opened something: check that it is
@@ -16,22 +16,35 @@ select is(
 select is(
   (select string_agg(p.proname, ' ' order by p.proname) from pg_proc p
     where p.pronamespace = 'public'::regnamespace and p.prorettype <> 'trigger'::regtype and has_function_privilege('ai_assistant', p.oid, 'execute')),
-  'ai_can ai_client_duplicates ai_contact ai_propose ai_staff_id ai_tick_step ai_withdraw fn_conversion_by fn_funnel fn_loss_analysis '
+  'ai_can ai_client_duplicates ai_contact ai_grant_id ai_propose ai_staff_id ai_tick_step ai_waiting ai_withdraw fn_conversion_by fn_funnel fn_loss_analysis '
   'fn_outstanding fn_revenue_by fn_speed reached_status', 'functions open to assistants');
 select is(
   (select string_agg(column_name, ' ' order by column_name) from information_schema.column_privileges
     where grantee = 'ai_assistant' and table_name = 'service_requests' and privilege_type = 'UPDATE'),
   'assigned_to delivery_checklist next_follow_up_at status status_reason', 'columns an assistant can change');
 select is(
-  (select string_agg(column_name, ' ' order by column_name) from information_schema.column_privileges
-    where grantee = 'ai_assistant' and table_name = 'clients'),
-  'anonymised_at created_at first_name id last_name origin_country preferred_channel', 'no contact column is readable');
+  (select string_agg(table_name || '(' || cols || ')', ' ' order by table_name) from (
+     select table_name, string_agg(column_name, ',' order by column_name) as cols from information_schema.column_privileges
+      where grantee in ('ai_assistant', 'PUBLIC') and table_schema = 'public' and privilege_type = 'SELECT' group by table_name) x),
+  'ai_proposals(created_at,decided_at,expires_at,grant_id,id,kind,reason,request_id,result,status) '
+  'clients(anonymised_at,created_at,first_name,id,last_name,origin_country,preferred_channel) '
+  'job_runs(finished_at,job,ok,started_at) '
+  'lost_reasons(code,is_active,label_fr,sort_order) '
+  'message_templates(body_fr,channel,code,id,is_active,label,sort_order,updated_at) '
+  'payments(amount_cents,currency,id,kind,method,paid_at,request_id,voided_at) '
+  'request_events(actor_id,body,channel,created_at,from_status,id,metadata,request_id,to_status,type,via) '
+  'request_paid(currency,net_cents,request_id) '
+  'request_statuses(code,is_active,label_fr,sort_order,stage) '
+  'service_prices(amount_cents,currency,scope,service_type,updated_at) '
+  'service_requests(agreed_currency,agreed_price_cents,assigned_to,client_id,closed_at,delivery_checklist,destination_country,has_dispute,id,last_activity_at,lost_reason,mentor_id,next_follow_up_at,original_message,package_slug,quoted_price_cents,reference,service_type,source,status,status_reason,submitted_at,updated_at) '
+  'staff_profiles(active,full_name,id,role)',
+  'every readable column, one by one: a new column is closed until someone adds it here');
 select is((select count(*)::int from pg_auth_members where member = 'ai_assistant'::regrole), 0, 'the role inherits from nobody');
 select is(has_schema_privilege('ai_assistant', 'storage', 'usage') or has_schema_privilege('ai_assistant', 'auth', 'usage'), false, 'no access to files or accounts');
 select is(
   (select string_agg(p.proname, ' ' order by p.proname) from pg_proc p
     where p.pronamespace = 'public'::regnamespace and p.proname like 'ai\_%' and has_function_privilege('authenticated', p.oid, 'execute')),
-  'ai_claim_proposal ai_client_info ai_close_proposal ai_create_code ai_create_token ai_refuse_proposal ai_revoke ai_set_access ai_set_switches',
+  'ai_apply_proposal ai_claim_proposal ai_client_info ai_close_proposal ai_create_code ai_create_token ai_refuse_proposal ai_revoke ai_set_access ai_set_switches ai_stale_proposals',
   'ai functions open to staff');
 select is(
   (select count(*)::int from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'ai\_%' and has_function_privilege('anon', p.oid, 'execute')),
@@ -153,7 +166,7 @@ select throws_ok($$update public.service_requests set assigned_to = '00000000-00
 select throws_ok($$insert into public.request_events (request_id, type, body, actor_id) values ('00000000-0000-0000-0000-0000000000d1', 'payment', 'x', '00000000-0000-0000-0000-0000000000b1')$$, '42501', null, 'cannot write a false payment in the history');
 select throws_ok($$insert into public.request_events (request_id, type, body, actor_id) values ('00000000-0000-0000-0000-0000000000d1', 'note', 'x', '00000000-0000-0000-0000-0000000000b2')$$, '42501', null, 'cannot write in the name of someone else');
 select lives_ok($$insert into public.request_events (request_id, type, body, actor_id) values ('00000000-0000-0000-0000-0000000000d1', 'note', 'by assistant', '00000000-0000-0000-0000-0000000000b1')$$, 'adds a note');
-select set_config('t.p', public.ai_propose('close', '{"status":"lost_failed"}', 'no answer', '00000000-0000-0000-0000-0000000000d1')::text, true);
+select set_config('t.p', public.ai_propose('close', '{"status":"lost_failed"}', 'no answer', '00000000-0000-0000-0000-0000000000d1', (select updated_at from public.service_requests where id = '00000000-0000-0000-0000-0000000000d1'))::text, true);
 reset role;
 select is((select string_agg(distinct via, ',') from public.request_events where request_id = '00000000-0000-0000-0000-0000000000d1' and type in ('note', 'status_change')),
   'Claude Code', 'history says it came from the assistant, for its notes and its status changes');
@@ -168,13 +181,92 @@ select pg_temp.person('00000000-0000-0000-0000-0000000000b1');
 select is(public.ai_claim_proposal(current_setting('t.p')::uuid) ->> 'kind', 'close', 'the person approves');
 select is(public.ai_claim_proposal(current_setting('t.p')::uuid) ->> 'error', 'decided', 'a second click does nothing');
 reset role;
+update public.ai_proposals set status = 'done' where id = current_setting('t.p')::uuid;
 select pg_temp.assistant('00000000-0000-0000-0000-0000000000b1', current_setting('t.g')::uuid);
-select set_config('t.p2', public.ai_propose('close', '{"status":"lost_failed"}', 'no answer', '00000000-0000-0000-0000-0000000000d1')::text, true);
+select set_config('t.p2', public.ai_propose('close', '{"status":"lost_failed"}', 'no answer', '00000000-0000-0000-0000-0000000000d1', (select updated_at from public.service_requests where id = '00000000-0000-0000-0000-0000000000d1'))::text, true);
 reset role;
-update public.ai_proposals set target_updated_at = now() - interval '1 day' where id = current_setting('t.p2')::uuid;
+update public.ai_proposals set target_version = 'older' where id = current_setting('t.p2')::uuid;
 select pg_temp.person('00000000-0000-0000-0000-0000000000b1');
 select is(public.ai_claim_proposal(current_setting('t.p2')::uuid) ->> 'error', 'changed', 'void when the request changed since');
 reset role;
+
+-- ---------------------------------------------------------------------------
+-- 6b. What the second review found (2026-12-29)
+-- ---------------------------------------------------------------------------
+insert into public.ai_access (staff_id) values ('00000000-0000-0000-0000-0000000000b2') on conflict do nothing;
+-- pgTAP runs in one transaction, where now() never moves: give the rows a past they can leave.
+alter table public.clients disable trigger clients_set_updated_at;
+insert into public.clients (id, first_name, last_name, updated_at) values
+  ('00000000-0000-0000-0000-0000000000ca', 'Same', 'Name', now() - interval '1 day'), ('00000000-0000-0000-0000-0000000000cb', 'Same', 'Person', now() - interval '1 day');
+insert into public.message_templates (code, label, channel, body_fr, is_active, updated_at) values ('review_test', 'Before', 'whatsapp', 'Bonjour', true, now() - interval '1 day');
+
+select pg_temp.assistant('00000000-0000-0000-0000-0000000000b1', current_setting('t.g')::uuid);
+select throws_ok($$select public.ai_propose('close', '{}', 'stale read', '00000000-0000-0000-0000-0000000000d1', now() - interval '3 days')$$, 'P0001', 'Target changed', 'refused when the assistant read an older version');
+select set_config('t.pay', public.ai_propose('payment', '{"kind":"deposit","amount_cents":5000,"currency":"USD","method":"cash_office","paid_at":"2026-12-01"}', 'cash received', '00000000-0000-0000-0000-0000000000d1', (select updated_at from public.service_requests where id = '00000000-0000-0000-0000-0000000000d1'))::text, true);
+select set_config('t.merge', public.ai_propose('client_merge', '{"keep":"00000000-0000-0000-0000-0000000000CA","drop":"00000000-0000-0000-0000-0000000000CB","drop_name":"forged"}', 'same person')::text, true);
+select set_config('t.tpl', public.ai_propose('template', '{"code":"review_test","label":"After","channel":"whatsapp","body":"Bonjour à vous"}', 'clearer')::text, true);
+select throws_ok($$select public.ai_propose('client_merge', '{"keep":"00000000-0000-0000-0000-0000000000cb","drop":"00000000-0000-0000-0000-0000000000ca"}', 'other way round')$$, 'P0001', null, 'one waiting merge per pair, in any order');
+select throws_ok($$select public.ai_propose('content', '{"path":"data/x.md"}', 'no right')$$, '42501', null, 'content needs its own permission');
+reset role;
+select is((select payload ->> 'keep_name' || ', ' || (payload ->> 'drop_name') from public.ai_proposals where id = current_setting('t.merge')::uuid), 'Same Name, Same Person', 'the database writes the names, whatever the case of the identifier');
+
+-- H1: the same cash payment recorded by hand before the approval.
+insert into public.payments (request_id, kind, amount_cents, method, paid_at) values ('00000000-0000-0000-0000-0000000000d1', 'deposit', 5000, 'cash_office', now());
+update public.clients set last_name = 'Someone else', updated_at = now() where id = '00000000-0000-0000-0000-0000000000cb';
+select pg_temp.person('00000000-0000-0000-0000-0000000000b1');
+select is((select count(*)::int from public.ai_stale_proposals()), 2, 'the page shows both as out of date');
+select is(public.ai_apply_proposal(current_setting('t.pay')::uuid) ->> 'error', 'changed', 'a payment recorded meanwhile voids the proposal');
+select is(public.ai_apply_proposal(current_setting('t.merge')::uuid) ->> 'error', 'changed', 'a client edited meanwhile voids the merge');
+reset role;
+select is((select count(*)::int from public.payments where request_id = '00000000-0000-0000-0000-0000000000d1'), 1, 'recorded once');
+select is((select count(*)::int from public.clients where id = '00000000-0000-0000-0000-0000000000cb'), 1, 'and nobody was deleted');
+
+-- M7: switched off after the proposal.
+update public.message_templates set is_active = false where code = 'review_test';
+select pg_temp.person('00000000-0000-0000-0000-0000000000b1');
+select is(public.ai_apply_proposal(current_setting('t.tpl')::uuid) ->> 'error', 'changed', 'a template switched off meanwhile voids the proposal');
+reset role;
+
+-- An approval that fails writes nothing and still waits; then it is applied once.
+select pg_temp.assistant('00000000-0000-0000-0000-0000000000b1', current_setting('t.g')::uuid);
+select set_config('t.bad', public.ai_propose('close', '{"status":"lost_failed","lost_reason":"nope"}', 'bad reason', '00000000-0000-0000-0000-0000000000d1', (select updated_at from public.service_requests where id = '00000000-0000-0000-0000-0000000000d1'))::text, true);
+reset role;
+update public.ai_proposals set target_version = 'older' where id = current_setting('t.bad')::uuid;
+select pg_temp.assistant('00000000-0000-0000-0000-0000000000b1', current_setting('t.g')::uuid);
+select set_config('t.old', current_setting('t.bad'), true);
+select set_config('t.bad', public.ai_propose('close', '{"status":"lost_failed","lost_reason":"nope"}', 'read again', '00000000-0000-0000-0000-0000000000d1', (select updated_at from public.service_requests where id = '00000000-0000-0000-0000-0000000000d1'))::text, true);
+select is((select status from public.ai_proposals where id = current_setting('t.old')::uuid), 'void', 'a new proposal replaces an outdated one');
+select set_config('t.pay2', public.ai_propose('payment', '{"kind":"balance","amount_cents":700,"currency":"USD","method":"cash_office","paid_at":"2026-12-02"}', 'cash received', '00000000-0000-0000-0000-0000000000d1', (select updated_at from public.service_requests where id = '00000000-0000-0000-0000-0000000000d1'))::text, true);
+reset role;
+select pg_temp.person('00000000-0000-0000-0000-0000000000b1');
+select throws_ok($$select public.ai_apply_proposal(current_setting('t.bad')::uuid)$$, 'P0001', null, 'an invalid reason is refused');
+select is((select status from public.ai_proposals where id = current_setting('t.bad')::uuid), 'pending', 'and the proposal still waits');
+select is(public.ai_apply_proposal(current_setting('t.pay2')::uuid) ->> 'kind', 'payment', 'a valid payment is applied');
+select is(public.ai_apply_proposal(current_setting('t.pay2')::uuid) ->> 'error', 'decided', 'once');
+select is((select status from public.ai_proposals where id = current_setting('t.pay2')::uuid), 'done', 'and closed in the same transaction');
+select is((select recorded_by from public.payments where amount_cents = 700), '00000000-0000-0000-0000-0000000000b1'::uuid, 'in the name of the approver');
+-- M1, M5
+select throws_ok($$select public.ai_create_token('No reading', array['ops.propose'], repeat('d', 64))$$, '42501', null, 'a right is not added in silence');
+select public.ai_create_token('Second', array['ops.read', 'ops.propose'], repeat('e', 64));
+reset role;
+select set_config('t.g2', (select id::text from public.ai_grants where name = 'Second'), true);
+select pg_temp.assistant('00000000-0000-0000-0000-0000000000b1', current_setting('t.g2')::uuid);
+select is((select count(*)::int from public.ai_proposals), 0, 'a connection does not see what another one proposed');
+select is(public.ai_withdraw(current_setting('t.bad')::uuid), false, 'nor withdraws it');
+select is((select waiting from public.ai_waiting()), 1, 'it only knows how many wait');
+select throws_ok($$select payload from public.ai_proposals$$, '42501', null, 'the content of a proposal is closed');
+reset role;
+
+-- M2, M3: codes
+insert into public.ai_oauth_clients (id, name, redirect_uris) values ('client-review-1', 'App', array['https://app.example/cb']);
+insert into public.ai_oauth_codes (hash, client_id, staff_id, redirect_uri, code_challenge, permissions)
+  select repeat(x, 64), 'client-review-1', '00000000-0000-0000-0000-0000000000b2', 'https://app.example/cb', 'c', array['ops.read'] from unnest(array['1', '2', '3']) x;
+select isnt(public.ai_exchange_code(repeat('1', 64), 'client-review-1', 'https://app.example/cb', 'c', repeat('4', 64), repeat('5', 64)), null, 'a code connects');
+select isnt(public.ai_exchange_code(repeat('2', 64), 'client-review-1', 'https://app.example/cb', 'c', repeat('6', 64), repeat('7', 64)), null, 'a second code too');
+select is((select count(*)::int from public.ai_grants where client_id = 'client-review-1' and revoked_at is null), 1, 'but only one connection stays alive');
+delete from public.ai_access where staff_id = '00000000-0000-0000-0000-0000000000b2';
+select is(public.ai_exchange_code(repeat('3', 64), 'client-review-1', 'https://app.example/cb', 'c', repeat('8', 64), repeat('9', 64)), null, 'a code given before access was removed is worth nothing');
+alter table public.clients enable trigger clients_set_updated_at;
 
 -- ---------------------------------------------------------------------------
 -- 7. Limits and cutting access

@@ -10,7 +10,7 @@ import {effectivePrice, formatCents, kindLabel, methodLabel} from '@/lib/admin/m
 import {channelLabel, serviceLabel, sourceLabel} from '@/lib/admin/vocab';
 import {contentStatus, readContentItems} from '@/lib/content-status';
 import {lastWorkflowRun, openContentPulls} from '../github';
-import {untrusted} from '../text';
+import {untrusted, visitorLabel} from '../text';
 import {clientName, findRequest, must, REQUEST_COLUMNS, requestArg, requestLink, staffMap, statusMap, type AiRequest} from './shared';
 import {tool, type ToolContext} from './types';
 
@@ -75,7 +75,8 @@ export const readTools = [
       const requests = await openRequests(ctx);
       const decisions = rankDecisions(requests, ctx.baseUrl);
       const can = (p: string) => (ctx.grant.permissions as string[]).includes(p);
-      const proposals = can('ops.propose') ? must(await ctx.db.from('ai_proposals').select('id, kind, created_at').eq('status', 'pending').gt('expires_at', new Date().toISOString())) : [];
+      const proposals = can('ops.propose') ? must(await ctx.db.rpc('ai_waiting'))[0] : undefined;
+      const waiting = proposals?.waiting ?? 0;
       const extra: Omit<Decision, 'rank'>[] = [];
       let platform: unknown = 'permission platform.read absente';
       let content: unknown = platform;
@@ -89,7 +90,7 @@ export const readTools = [
         const c = contentStatus(readContentItems());
         content = {open_scholarships: c.open, expired_scholarships: c.expired.length, expiring_in_21_days: c.expiringSoon.map((i) => ({title: i.title, deadline: i.deadline}))};
       }
-      if (proposals.length) extra.push({what: `Décider ${proposals.length} proposition(s)`, why_now: `La plus ancienne attend depuis ${hoursSince(proposals.map((p) => p.created_at).sort()[0])} h`, cost_of_waiting: 'Une proposition devient caduque si la demande change', link: `${ctx.baseUrl}/admin/ia/propositions`});
+      if (proposals && waiting) extra.push({what: `Décider ${waiting} proposition(s)`, why_now: `La plus ancienne attend depuis ${hoursSince(proposals.oldest)} h`, cost_of_waiting: 'Une proposition devient caduque si la demande change', link: `${ctx.baseUrl}/admin/ia/propositions`});
       const all = [...extra, ...decisions.map(({rank: _rank, ...d}) => d)];
       const rest = all.slice(5);
       return {
@@ -99,7 +100,7 @@ export const readTools = [
         also_waiting: {total: rest.length, items: rest.slice(0, 20).map((d) => ({what: d.what, why_now: d.why_now, link: d.link}))},
         counts: {
           open: requests.length, new: requests.filter((r) => r.status === 'new').length, unassigned: requests.filter((r) => !r.assigned_to).length,
-          to_follow_up: decisions.length - requests.filter((r) => r.status === 'new').length, proposals_waiting: proposals.length,
+          to_follow_up: decisions.length - requests.filter((r) => r.status === 'new').length, proposals_waiting: waiting,
         },
         content, platform,
       };
@@ -133,7 +134,7 @@ export const readTools = [
         total: rows.length, truncated: rows.length === 1000,
         requests: rows.slice(args.offset, args.offset + args.limit).map((r) => ({
           reference: r.reference, client: clientName(r), status: r.status, status_label: statuses.label(r.status), service: serviceLabel(r.service_type),
-          package: r.package_slug ? packageLabel(r.package_slug) : null, destination: r.destination_country, assigned_to: staff.name(r.assigned_to),
+          package: r.package_slug ? packageLabel(r.package_slug) : null, destination: visitorLabel(r.destination_country), assigned_to: staff.name(r.assigned_to),
           submitted_at: r.submitted_at, last_activity_at: r.last_activity_at, next_follow_up_at: r.next_follow_up_at, overdue: isOverdue(r.next_follow_up_at), link: requestLink(ctx, r.id),
         })),
       };
@@ -164,8 +165,8 @@ export const readTools = [
         }));
       }
       return {
-        reference: r.reference, link: requestLink(ctx, r.id), client: clientName(r), origin: r.client?.origin_country, status: r.status, status_label: statuses.label(r.status), stage,
-        service: serviceLabel(r.service_type), package: r.package_slug ? packageLabel(r.package_slug) : null, destination: r.destination_country, source: sourceLabel(r.source),
+        reference: r.reference, link: requestLink(ctx, r.id), client: clientName(r), origin: visitorLabel(r.client?.origin_country), status: r.status, status_label: statuses.label(r.status), stage,
+        service: serviceLabel(r.service_type), package: r.package_slug ? packageLabel(r.package_slug) : null, destination: visitorLabel(r.destination_country), source: sourceLabel(r.source),
         assigned_to: staff.name(r.assigned_to), submitted_at: r.submitted_at, last_activity_at: r.last_activity_at, next_follow_up_at: r.next_follow_up_at, dispute: r.has_dispute,
         price: effectivePrice(r) == null ? null : formatCents(effectivePrice(r)!, r.agreed_currency), price_agreed: r.agreed_price_cents != null,
         student_message: untrusted(details.original_message, 2000),
@@ -195,10 +196,10 @@ export const readTools = [
         for (const term of terms) clients = clients.or(`first_name.ilike.%${term}%,last_name.ilike.%${term}%`);
         const byName = must(await clients.limit(20));
         const byReference = must(await ctx.db.from('service_requests').select('reference, status, client:clients(id, first_name, last_name)').ilike('reference', `%${terms.join('-')}%`).limit(10));
-        out.clients = byName.map((c: any) => ({id: c.id, name: `${c.first_name} ${c.last_name}`, origin: c.origin_country, requests: c.requests}));
+        out.clients = byName.map((c: any) => ({id: c.id, name: clientName({client: c}), origin: visitorLabel(c.origin_country), requests: c.requests}));
         out.requests = byReference.map((r: any) => ({reference: r.reference, status: r.status, client: clientName(r), client_id: r.client?.id}));
       }
-      if (duplicates) out.duplicates = must(await ctx.db.rpc('ai_client_duplicates'));
+      if (duplicates) out.duplicates = must(await ctx.db.rpc('ai_client_duplicates')).map((d) => ({...d, a_name: visitorLabel(d.a_name), b_name: visitorLabel(d.b_name)}));
       return out;
     },
   }),
@@ -232,7 +233,7 @@ export const readTools = [
       ]);
       return {
         period, funnel: must(funnel), speed: must(speed)[0] ?? null, losses: must(loss),
-        by: must(by).map((row) => ({...row, conversion_percent: rate(row.won, row.total) ?? 'échantillon trop petit (< 10)'})),
+        by: must(by).map((row) => ({...row, label: args.by === 'destination' ? visitorLabel(row.label) : row.label, conversion_percent: rate(row.won, row.total) ?? 'échantillon trop petit (< 10)'})),
       };
     },
   }),
@@ -245,7 +246,7 @@ export const readTools = [
       const {from: p_from, to: p_to} = rangeBounds(period);
       const [collected, outstanding] = await Promise.all([ctx.db.rpc('fn_revenue_by', {p_dimension: args.by, p_from, p_to}), ctx.db.rpc('fn_outstanding')]);
       return {
-        period, collected: must(collected).map((r) => ({label: r.label, net: formatCents(r.net_cents, r.currency), payments: r.payments})),
+        period, collected: must(collected).map((r) => ({label: args.by === 'destination' ? visitorLabel(r.label) : r.label, net: formatCents(r.net_cents, r.currency), payments: r.payments})),
         outstanding: must(outstanding).map((o) => ({amount: formatCents(o.outstanding_cents, o.currency), requests: o.requests})),
       };
     },

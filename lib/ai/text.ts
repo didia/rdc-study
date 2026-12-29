@@ -12,3 +12,14 @@ export const extractPhones = (text: string) =>
 
 /** Free text from a visitor or a note, cut, masked and labelled. */
 export const untrusted = (text: string | null | undefined, max = 1500) => (text ? {untrusted_text: maskContacts(text).slice(0, max)} : null);
+
+/**
+ * Short fields a visitor fills in (name, country) are shown as they are only when they look like one. A sentence, a
+ * contact or a web address typed there does not reach the assistant.
+ */
+export const visitorLabel = (text: string | null | undefined) => {
+  const value = text?.trim();
+  if (!value) return null;
+  const plain = /^[\p{L}\p{M}][\p{L}\p{M} .'’()-]*$/u.test(value) && value.length <= 45 && value.split(/\s+/).length <= 5;
+  return plain ? value : '[saisie inhabituelle, à voir dans la console]';
+};

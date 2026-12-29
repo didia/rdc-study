@@ -8,7 +8,7 @@ export const PERMISSIONS = {
   'contacts.read': {label: 'Voir le téléphone et l’e-mail d’un étudiant à la fois', limit: 30, byDefault: false},
   'finance.read': {label: 'Lire les paiements et les revenus', limit: 200, byDefault: false},
   'platform.read': {label: 'Lire l’état du site et du contenu', limit: 500, byDefault: true},
-  'content.propose': {label: 'Proposer du contenu (pull request à valider)', limit: 10, byDefault: true},
+  'content.propose': {label: 'Préparer du contenu pour le site, relu avant de sortir', limit: 30, byDefault: false},
 } as const;
 
 export type AiPermission = keyof typeof PERMISSIONS;
@@ -19,10 +19,21 @@ export const isPermission = (value: string): value is AiPermission => value in P
 export const permissionsForRole = (role: string): AiPermission[] =>
   role === 'admin' ? PERMISSION_CODES : role === 'agent' ? PERMISSION_CODES.filter((p) => p !== 'finance.read') : [];
 
-/** Every other operational right needs to read requests first. */
-export function completePermissions(chosen: string[], role: string): AiPermission[] {
+/** These need to read requests first. The form ticks reading along with them, in view of the person. */
+export const NEEDS_READING: AiPermission[] = ['ops.act', 'ops.propose', 'contacts.read', 'finance.read'];
+
+/** What the person ticked, or nothing when the choice is not coherent: a right is never added in silence. */
+export function chosenPermissions(chosen: string[], role: string): AiPermission[] {
   const allowed = permissionsForRole(role);
-  const kept = new Set(chosen.filter(isPermission).filter((p) => allowed.includes(p)));
-  if (['ops.act', 'ops.propose', 'contacts.read', 'finance.read'].some((p) => kept.has(p as AiPermission))) kept.add('ops.read');
-  return PERMISSION_CODES.filter((p) => kept.has(p));
+  const kept = PERMISSION_CODES.filter((p) => chosen.includes(p));
+  if (kept.some((p) => !allowed.includes(p)) || (!kept.includes('ops.read') && kept.some((p) => NEEDS_READING.includes(p)))) return [];
+  return kept;
+}
+
+/** What an application may ask for: the scopes it named, or everything the role allows. */
+export function requestedPermissions(scope: string, role: string): AiPermission[] {
+  const asked = scope.split(/\s+/).filter(isPermission);
+  const allowed = permissionsForRole(role);
+  if (!asked.length) return allowed;
+  return allowed.filter((p) => asked.includes(p) || (p === 'ops.read' && asked.some((a) => NEEDS_READING.includes(a))));
 }

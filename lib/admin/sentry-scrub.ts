@@ -1,6 +1,6 @@
 import type {ErrorEvent} from '@sentry/nextjs';
 
-const SENSITIVE_PATHS = ['/admin', '/api/requests'];
+const SENSITIVE_PATHS = ['/admin', '/api/requests', '/api/mcp', '/api/ai', '/api/cron'];
 
 // Headers that carry credentials (dropped) or a URL that can echo the query string (stripped).
 const DROPPED_HEADERS = new Set(['cookie', 'set-cookie', 'authorization', 'proxy-authorization']);
@@ -22,7 +22,7 @@ function scrubUrlFields(bag: Record<string, unknown> | undefined) {
 // Personal data (names, emails, phones, immigration intent) must not end up in Sentry: drop
 // request bodies, cookies and credentials, and strip query strings from every URL the event
 // carries (request URL, URL-bearing headers, breadcrumbs) for the console and the intake route.
-export function scrubSensitiveEvent<T extends ErrorEvent>(event: T): T {
+export function scrubSensitiveEvent<T extends Pick<ErrorEvent, 'request' | 'breadcrumbs' | 'user' | 'contexts'>>(event: T): T {
   const url = event.request?.url ?? '';
   let pathname = '';
   try {
@@ -48,5 +48,11 @@ export function scrubSensitiveEvent<T extends ErrorEvent>(event: T): T {
   }
   for (const crumb of event.breadcrumbs ?? []) scrubUrlFields(crumb.data);
   delete event.user;
+  // Traces repeat the request in the attributes of their root span.
+  const attributes = event.contexts?.trace?.data as Record<string, unknown> | undefined;
+  for (const key of Object.keys(attributes ?? {})) {
+    if (/body|query|header|cookie|user/i.test(key)) delete attributes![key];
+    else if (typeof attributes![key] === 'string') attributes![key] = stripQuery(attributes![key] as string);
+  }
   return event;
 }

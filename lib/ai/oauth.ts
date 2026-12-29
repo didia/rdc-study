@@ -31,7 +31,7 @@ export const protectedResourceMetadata = (origin: string) => ({
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
 
-/** https, a loopback address (command line tools), or an application's own reverse-domain scheme. */
+/** https, a loopback address (command line tools), or the scheme of an application we support. */
 export function isAllowedRedirect(value: unknown): value is string {
   if (typeof value !== 'string' || value.length > 500) return false;
   let url: URL;
@@ -43,7 +43,15 @@ export function isAllowedRedirect(value: unknown): value is string {
   if (url.hash || url.username || url.password) return false;
   if (url.protocol === 'https:') return true;
   if (url.protocol === 'http:') return LOOPBACK.has(url.hostname);
-  return ['claude:', 'cursor:', 'vscode:'].includes(url.protocol) || /^[a-z0-9-]+(\.[a-z0-9-]+)+:$/.test(url.protocol);
+  return ['claude:', 'cursor:', 'vscode:'].includes(url.protocol);
+}
+
+const KNOWN_HOSTS: Record<string, string> = {'claude.ai': 'Claude', 'claude.com': 'Claude', 'chatgpt.com': 'ChatGPT', 'chat.openai.com': 'ChatGPT'};
+
+/** Who really receives the access. The name an application gives itself proves nothing: only the address does. */
+export function receiver(redirect: string): {known: string | null; local: boolean} {
+  const url = new URL(redirect);
+  return {known: url.protocol === 'https:' && !url.port ? KNOWN_HOSTS[url.hostname] ?? null : null, local: url.protocol === 'http:'};
 }
 
 /** RFC 8252: a command line tool picks a new port each time, so the port of a loopback address is not compared. */

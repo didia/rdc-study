@@ -7,31 +7,6 @@ export type Json =
   | Json[]
 
 export type Database = {
-  graphql_public: {
-    Tables: {
-      [_ in never]: never
-    }
-    Views: {
-      [_ in never]: never
-    }
-    Functions: {
-      graphql: {
-        Args: {
-          extensions?: Json
-          operationName?: string
-          query?: string
-          variables?: Json
-        }
-        Returns: Json
-      }
-    }
-    Enums: {
-      [_ in never]: never
-    }
-    CompositeTypes: {
-      [_ in never]: never
-    }
-  }
   public: {
     Tables: {
       ai_access: {
@@ -273,7 +248,8 @@ export type Database = {
           result: string | null
           staff_id: string
           status: string
-          target_updated_at: string | null
+          target_key: string
+          target_version: string
           via: string
         }
         Insert: {
@@ -290,7 +266,8 @@ export type Database = {
           result?: string | null
           staff_id: string
           status?: string
-          target_updated_at?: string | null
+          target_key: string
+          target_version: string
           via: string
         }
         Update: {
@@ -307,7 +284,8 @@ export type Database = {
           result?: string | null
           staff_id?: string
           status?: string
-          target_updated_at?: string | null
+          target_key?: string
+          target_version?: string
           via?: string
         }
         Relationships: [
@@ -1184,6 +1162,10 @@ export type Database = {
     }
     Functions: {
       ack_storage_deletes: { Args: { p_paths: string[] }; Returns: undefined }
+      ai_apply_proposal: {
+        Args: { p_follow_up?: string; p_id: string; p_set_follow_up?: boolean }
+        Returns: Json
+      }
       ai_authenticate: { Args: { p_hash: string }; Returns: Json }
       ai_begin: {
         Args: {
@@ -1277,6 +1259,7 @@ export type Database = {
           p_payload: Json
           p_reason: string
           p_request?: string
+          p_seen?: string
         }
         Returns: string
       }
@@ -1305,6 +1288,16 @@ export type Database = {
         Returns: undefined
       }
       ai_staff_id: { Args: never; Returns: string }
+      ai_stale_proposals: { Args: never; Returns: string[] }
+      ai_target_version: {
+        Args: {
+          p_kind: string
+          p_lock: boolean
+          p_payload: Json
+          p_request: string
+        }
+        Returns: string
+      }
       ai_tick_step: {
         Args: {
           p_checklist: Json
@@ -1315,6 +1308,13 @@ export type Database = {
           p_label: string
         }
         Returns: boolean
+      }
+      ai_waiting: {
+        Args: never
+        Returns: {
+          oldest: string
+          waiting: number
+        }[]
       }
       ai_withdraw: { Args: { p_id: string }; Returns: boolean }
       anonymise_client: {
@@ -1604,9 +1604,6 @@ export type CompositeTypes<
     : never
 
 export const Constants = {
-  graphql_public: {
-    Enums: {},
-  },
   public: {
     Enums: {
       staff_role: ["admin", "agent", "mentor", "viewer"],
