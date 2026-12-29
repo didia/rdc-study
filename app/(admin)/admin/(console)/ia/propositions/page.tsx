@@ -22,7 +22,7 @@ export default async function ProposalsPage() {
     supabase.from('ai_proposals').select(SELECT).eq('status', 'running').order('decided_at').limit(100),
     supabase.from('ai_proposals').select(SELECT).not('status', 'in', '(pending,running)').order('decided_at', {ascending: false}).limit(20),
   ]);
-  const [stale, addresses] = await Promise.all([supabase.rpc('ai_stale_proposals'), supabase.rpc('ai_message_addresses')]);
+  const [stale, addresses] = await Promise.all([supabase.rpc('ai_stale_proposals'), supabase.rpc('ai_message_addresses', {p_ids: (running.data ?? []).map((p) => p.id)})]);
   if (pending.error || running.error || decided.error || stale.error || addresses.error) throw new Error('Proposals could not be read');
   const outdated = new Set(stale.data as string[]);
   // Only what the database confirmed: this person took the message, and the address is still the approved one.

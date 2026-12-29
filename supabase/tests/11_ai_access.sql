@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(114);
+select plan(115);
 
 -- ---------------------------------------------------------------------------
 -- 1. The exact list of what an assistant can reach. If this test fails, a migration opened something: check that it is
@@ -322,17 +322,17 @@ select pg_temp.person('00000000-0000-0000-0000-0000000000b1');
 select is((select count(*)::int from public.ai_stale_proposals() s where s in (current_setting('t.m1')::uuid, current_setting('t.c1')::uuid)), 0, 'both still hold');
 select is(public.ai_claim_proposal(current_setting('t.c1')::uuid) #>> '{inputs,client,address}', 'Avenue 1', 'the claim returns what the contract is made from');
 select is(public.ai_claim_proposal(current_setting('t.m1')::uuid) ->> 'kind', 'message', 'the message is taken');
-select is((select address from public.ai_message_addresses() where id = current_setting('t.m1')::uuid), '+243820000003', 'its address is given to the person who took it');
+select is((select address from public.ai_message_addresses(array[current_setting('t.m1')::uuid])), '+243820000003', 'its address is given to the person who took it');
 reset role;
 select pg_temp.person('00000000-0000-0000-0000-0000000000b2');
-select is((select count(*)::int from public.ai_message_addresses()), 0, 'and to nobody else');
+select is((select count(*)::int from public.ai_message_addresses(array[current_setting('t.m1')::uuid])), 0, 'and to nobody else');
 reset role;
 select pg_temp.assistant('00000000-0000-0000-0000-0000000000b1', current_setting('t.g')::uuid);
 select throws_like($$select public.ai_propose('document', '{"type":"contract"}', 'test', '00000000-0000-0000-0000-0000000000dc', public.ai_request_version('00000000-0000-0000-0000-0000000000dc'))$$, 'Already waiting%', 'nor a second contract while the first is being made');
 reset role;
 update public.clients set phone_e164 = '+243820000004' where id = '00000000-0000-0000-0000-0000000000cc';
 select pg_temp.person('00000000-0000-0000-0000-0000000000b1');
-select is((select count(*)::int from public.ai_message_addresses() where id = current_setting('t.m1')::uuid), 0, 'a new number after the approval: no address, so no link');
+select is((select count(*)::int from public.ai_message_addresses(array[current_setting('t.m1')::uuid])), 0, 'a new number after the approval: no address, so no link');
 select public.ai_close_proposal(current_setting('t.m1')::uuid, false, 'not sent');
 select public.ai_close_proposal(current_setting('t.c1')::uuid, true, 'made');
 reset role;
@@ -353,7 +353,10 @@ select is((select count(*)::int from public.ai_proposals where request_id = '000
 select pg_temp.assistant('00000000-0000-0000-0000-0000000000b1', current_setting('t.g')::uuid);
 select throws_like($$select public.ai_propose('message', '{"channel":"email","body":"Bonjour"}', 'test', '00000000-0000-0000-0000-0000000000dc', public.ai_request_version('00000000-0000-0000-0000-0000000000dc'))$$, 'Target not found', 'and receives no new one');
 reset role;
-select throws_ok($$insert into public.request_documents (request_id, kind, storage_path, file_name) values ('00000000-0000-0000-0000-0000000000dc', 'contract', 'request/x/late.pdf', 'late.pdf')$$, 'P0001', 'This client was anonymised', 'a contract that was being made does not bring the name back');
+select throws_ok($$insert into public.request_documents (request_id, kind, storage_path, file_name) values ('00000000-0000-0000-0000-0000000000dc', 'contract', 'request/00000000-0000-0000-0000-0000000000dc/late.pdf', 'late.pdf')$$, 'P0001', 'This client was anonymised', 'a contract that was being made does not bring the name back');
+select pg_temp.person('00000000-0000-0000-0000-0000000000b3');
+select throws_ok($$insert into public.request_documents (request_id, kind, storage_path, file_name, uploaded_by) values ('00000000-0000-0000-0000-0000000000dc', 'contract', 'request/00000000-0000-0000-0000-0000000000dc/x.pdf', 'x.pdf', '00000000-0000-0000-0000-0000000000b3')$$, '42501', null, 'someone who may not add a document does not learn why');
+reset role;
 
 -- ---------------------------------------------------------------------------
 -- 7. Limits and cutting access

@@ -1258,7 +1258,7 @@ export type Database = {
         Returns: boolean
       }
       ai_message_addresses: {
-        Args: never
+        Args: { p_ids: string[] }
         Returns: {
           address: string
           id: string

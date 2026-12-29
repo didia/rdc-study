@@ -33,6 +33,25 @@ export async function discardFile(path: string) {
   if (queueError) throw new Error('A refused document could not be removed');
 }
 
+// The database answered (a SQLSTATE always holds a digit). Anything else, such as a lost connection, says nothing about
+// whether the row was written.
+const answered = (code?: string) => !!code && /^(?!08)(?=.*\d)[0-9A-Z]{5}$/.test(code);
+
+/** Registers a file already sent. When the answer is lost, asks again: the path is unique, so the second answer settles it. */
+export async function registerFile(insert: () => PromiseLike<{error: {code?: string} | null}>, discard: () => Promise<void>): Promise<boolean> {
+  let {error} = await insert();
+  if (!error) return true;
+  if (!answered(error.code)) {
+    ({error} = await insert());
+    if (!error || error.code === '23505') return true;
+    // Still unknown: the file stays, a row may point to it.
+    if (!answered(error.code)) throw new Error('A document may or may not be registered');
+  }
+  // Refused, for example because the client was anonymised meanwhile: the file must not stay behind.
+  await discard();
+  return false;
+}
+
 async function storePdf(
   ctx: Awaited<ReturnType<typeof requireStaff>>,
   requestId: string,
@@ -43,7 +62,7 @@ async function storePdf(
   const path = documentPath(requestId, randomUUID(), fileName);
   const {error: uploadError} = await ctx.supabase.storage.from('request-docs').upload(path, bytes, {contentType: 'application/pdf'});
   if (uploadError) return t('admin.documents.upload-failed');
-  const {error} = await ctx.supabase.from('request_documents').insert({
+  const registered = await registerFile(() => ctx.supabase.from('request_documents').insert({
     request_id: requestId,
     kind,
     storage_path: path,
@@ -51,11 +70,8 @@ async function storePdf(
     mime_type: 'application/pdf',
     size_bytes: bytes.length,
     uploaded_by: ctx.user.id,
-  });
-  if (!error) return null;
-  // Refused, for example because the client was anonymised meanwhile: the file must not stay behind.
-  await discardFile(path);
-  return t('admin.documents.register-failed');
+  }), () => discardFile(path));
+  return registered ? null : t('admin.documents.register-failed');
 }
 
 const today = () => formatDate(new Date().toISOString());

@@ -7,7 +7,7 @@ DB_CONTAINER="${DB_CONTAINER:-supabase_db_$(sed -n 's/^project_id *= *"\(.*\)"/\
 U=00000000-0000-0000-0000-00000000aa01 R=00000000-0000-0000-0000-00000000aa02 C=00000000-0000-0000-0000-00000000aa03
 G=00000000-0000-0000-0000-00000000aa04 C2=00000000-0000-0000-0000-00000000aa05
 # The clients anonymised below, exactly.
-GONE=$(printf "'00000000-0000-0000-0000-0000000ab00%s'," 1 2 3 4 5 6); GONE=${GONE%,}
+GONE=$(printf "'00000000-0000-0000-0000-0000000ab00%s'," 1 2 3 4 5 6 7 8); GONE=${GONE%,}
 LOG=$(mktemp)
 # Any SQL error stops the session: its text goes to the log, and its last line to the answer, so that a check names the
 # refusal it expects. A syntax error or a missing right can then not pass for one.
@@ -35,6 +35,7 @@ delete from public.ai_tokens where grant_id in (select id from public.ai_grants 
 delete from public.ai_grants where staff_id = '$U'; delete from public.ai_access where staff_id = '$U';
 delete from public.ai_oauth_clients where id = 'race-client-1'; delete from public.audit_events where actor_id = '$U';
 delete from public.payments where request_id = '$R'; delete from public.request_events where request_id in (select id from public.service_requests where client_id in ('$C', '$C2') or client_id in ($GONE));
+delete from public.request_documents where request_id in (select id from public.service_requests where client_id in ($GONE)); delete from public.storage_delete_queue where path like 'request/00000000-0000-0000-0000-0000000ac007/%';
 delete from public.service_requests where client_id in ('$C', '$C2') or client_id in ($GONE); delete from public.clients where id in ('$C', '$C2') or id in ($GONE);
 delete from public.audit_events where metadata->>'client_id' in ($GONE);
 delete from public.service_prices where scope = 'pkg:race/test'; delete from public.staff_profiles where id = '$U'; delete from auth.users where id = '$U';
@@ -120,6 +121,14 @@ q -c "insert into public.clients (id, first_name, last_name) values ('$X', 'Race
 slowly "select public.anonymise_client('$X', 'request')" & sleep 0.2
 OUT=$(person "insert into public.request_documents (request_id, kind, storage_path, file_name, uploaded_by) values ('$Y', 'contract', 'request/$Y/race.pdf', 'race.pdf', '$U');"); all_done
 check 'no document for a client being anonymised' "$OUT" 'This client was anonymised'
+
+# Three at once: a merge moves the request while a document is registered, then the kept client is anonymised.
+X=00000000-0000-0000-0000-0000000ab007 X2=00000000-0000-0000-0000-0000000ab008 Y=00000000-0000-0000-0000-0000000ac007
+q -c "insert into public.clients (id, first_name, last_name) values ('$X', 'Race', 'Kept'), ('$X2', 'Race', 'Dropped'); insert into public.service_requests (id, client_id, service_type, source) values ('$Y', '$X2', 'assistance', 'manual')"
+{ person "begin; select public.merge_clients('$X', '$X2'); select pg_sleep(0.6); commit;" >/dev/null; } & sleep 0.2
+slowly "insert into public.request_documents (request_id, kind, storage_path, file_name) values ('$Y', 'contract', 'request/$Y/race.pdf', 'race.pdf')" & sleep 0.7
+q -c "select public.anonymise_client('$X', 'request')" >/dev/null; all_done
+check 'nor for a client merged meanwhile' "$(q -c "select (select count(*) from public.request_documents where request_id = '$Y') || ' ' || (select count(*) from public.storage_delete_queue where path = 'request/$Y/race.pdf') || ' ' || (select client_id = '$X' from public.service_requests where id = '$Y')")" '0 1 true'
 
 # Everything against everything, several times: whatever wins, nothing deadlocks and nothing survives a removal.
 LEFT=0

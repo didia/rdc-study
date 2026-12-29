@@ -797,12 +797,12 @@ $$;
 
 -- Where to send the messages this person took. Address and check in one statement: a message whose client or contact changed
 -- since the approval is not returned, and the page then shows no link.
-create function public.ai_message_addresses() returns table (id uuid, address text)
+create function public.ai_message_addresses(p_ids uuid[]) returns table (id uuid, address text)
 language sql stable security definer set search_path = '' as $$
   select p.id, a.address
     from public.ai_proposals p join public.service_requests r on r.id = p.request_id join public.clients c on c.id = r.client_id
    cross join lateral (select case when p.payload ->> 'channel' = 'email' then c.email::text else c.phone_e164 end as address) a
-   where p.kind = 'message' and p.status = 'running' and p.decided_by = auth.uid() and public.staff_role() in ('admin', 'agent')
+   where p.id = any(p_ids) and p.kind = 'message' and p.status = 'running' and p.decided_by = auth.uid() and public.staff_role() in ('admin', 'agent')
      and p.target_version = public.ai_recipient_version(c.id, a.address)
 $$;
 
@@ -929,20 +929,26 @@ create trigger ai_forget_client after update on public.clients
   for each row when (old.anonymised_at is null and new.anonymised_at is not null) execute function public.ai_forget_client();
 
 -- A PDF being made, or a file being sent, when the client is anonymised: it must not bring their name back. The anonymisation
--- holds the client; this waits for it, then refuses.
+-- holds the client; this waits for it, then refuses. After the insert, so that row security has already refused anyone who may
+-- not add a document: they learn nothing. Named to run before the trigger that writes the history, which locks the request.
 create function public.document_client_guard() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare
+  v_client uuid;
   v_gone timestamptz;
 begin
-  select c.anonymised_at into v_gone from public.clients c
-   where c.id = (select r.client_id from public.service_requests r where r.id = new.request_id) for share;
+  -- A merge may move the request to another client while this waits: start again until the client locked is the right one.
+  loop
+    select client_id into v_client from public.service_requests where id = new.request_id;
+    select anonymised_at into v_gone from public.clients where id = v_client for share;
+    exit when found and exists (select 1 from public.service_requests where id = new.request_id and client_id = v_client);
+  end loop;
   if v_gone is not null then raise exception 'This client was anonymised' using errcode = 'P0001'; end if;
   return new;
 end;
 $$;
 revoke all on function public.document_client_guard() from public, anon, authenticated;
-create trigger document_client_guard before insert on public.request_documents
+create trigger a_document_client_guard after insert on public.request_documents
   for each row execute function public.document_client_guard();
 
 create policy ai_settings_select on public.ai_settings for select to authenticated using (public.staff_role() is not null);
@@ -980,7 +986,7 @@ grant execute on function public.ai_can(text), public.ai_staff_id(), public.ai_c
 
 grant execute on function public.ai_create_token(text, text[], text), public.ai_create_code(text, text, text, text, text[]), public.ai_client_info(text),
   public.ai_revoke(uuid), public.ai_set_switches(boolean, boolean), public.ai_set_access(uuid, boolean), public.ai_claim_proposal(uuid, text),
-  public.ai_close_proposal(uuid, boolean, text), public.ai_refuse_proposal(uuid, text), public.ai_stale_proposals(), public.ai_message_addresses(),
+  public.ai_close_proposal(uuid, boolean, text), public.ai_refuse_proposal(uuid, text), public.ai_stale_proposals(), public.ai_message_addresses(uuid[]),
   public.ai_apply_proposal(uuid, timestamptz, boolean) to authenticated;
 
 grant execute on function public.ai_authenticate(text), public.ai_begin(uuid, text, text, int), public.ai_finish(bigint, text, uuid),
