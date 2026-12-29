@@ -25,6 +25,7 @@ const PrivacyPolicyPage = () => (
     <ul>
       <li>Nom</li>
       <li>Adresse électronique</li>
+      <li>Numéro de téléphone ou WhatsApp, pays d‘origine et pays de destination (formulaire d‘assistance)</li>
     </ul>
 
     <p>
@@ -56,6 +57,36 @@ const PrivacyPolicyPage = () => (
     </p>
     <ul>
       <li>Correspondance</li>
+    </ul>
+    <hr />
+    <h2>Suivi de vos demandes d‘assistance</h2>
+    <p>
+      Lorsque vous remplissez le formulaire d‘assistance, votre demande est enregistrée dans notre outil de suivi
+      afin que l‘équipe de RDC Études puisse y répondre. Sont conservés : votre nom, votre adresse électronique, votre
+      numéro de téléphone ou WhatsApp, votre pays d‘origine, le pays de destination et le service demandés, vos réponses
+      au formulaire ainsi que les notes de suivi de notre équipe (échanges, relances, paiements).
+    </p>
+    <p>
+      Ces données sont hébergées chez notre prestataire Supabase (base de données PostgreSQL). Seuls les membres de
+      l‘équipe RDC Études disposant d‘un compte personnel y ont accès. Elles ne sont ni vendues ni partagées à des fins
+      publicitaires.
+    </p>
+    <p>
+      Nous conservons ces informations pendant 24 mois après la clôture de votre demande, puis nous effaçons vos
+      données personnelles (nom, coordonnées, messages, documents) ; seuls des chiffres anonymes (montants, dates,
+      pays) sont gardés pour nos statistiques et notre comptabilité. Vous pouvez demander à tout moment l‘accès, la
+      rectification ou la suppression de ces données en écrivant à salut@rdcetudes.com.
+    </p>
+    <p>
+      <strong>Prestataires qui traitent des données pour notre compte :</strong>
+    </p>
+    <ul>
+      <li>Supabase – base de données et authentification de l‘équipe</li>
+      <li>Netlify – hébergement du site</li>
+      <li>Amazon Web Services (SES) – envoi des courriels du formulaire</li>
+      <li>Resend – notifications internes par courriel à l‘équipe</li>
+      <li>Sentry – suivi des erreurs techniques</li>
+      <li>Google Analytics – mesure d‘audience anonymisée du site</li>
     </ul>
     <hr />
     <h2>Droit d‘opposition et de retrait</h2>

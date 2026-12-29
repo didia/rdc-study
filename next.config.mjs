@@ -5,6 +5,12 @@ import path from 'path';
 const nextConfig = {
   trailingSlash: false,
 
+  // The console and the intake route read Markdown content (data/**) at request time: ship it with the functions.
+  outputFileTracingIncludes: {
+    '/admin/**': ['./data/assistance-packages/**/*', './data/articles/**/*', './data/guides/**/*', './data/scholarships/**/*'],
+    '/api/requests': ['./data/assistance-packages/**/*'],
+  },
+
   sassOptions: {
     loadPaths: [
       path.join(process.cwd(), 'src/assets/styles'),
@@ -20,6 +26,31 @@ const nextConfig = {
     // The default list goes up to 3840px, and the largest entry becomes the plain `src`
     // that crawlers and no-srcset clients download. Nothing on the site renders wider than ~1200px.
     deviceSizes: [640, 828, 1080, 1200, 1920],
+  },
+
+  async headers() {
+    return [
+      {
+        source: '/admin/:path*',
+        headers: [
+          {key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive'},
+          {key: 'Cache-Control', value: 'no-store, max-age=0'},
+          {key: 'X-Frame-Options', value: 'DENY'},
+          {key: 'Referrer-Policy', value: 'same-origin'},
+        ],
+      },
+      {
+        source: '/cms/:path*',
+        headers: [{key: 'X-Robots-Tag', value: 'noindex, nofollow'}],
+      },
+    ];
+  },
+
+  // `/cms` serves the static Sveltia CMS page (public/cms/index.html).
+  async rewrites() {
+    return {
+      beforeFiles: [{source: '/cms', destination: '/cms/index.html'}],
+    };
   },
 
   async redirects() {
