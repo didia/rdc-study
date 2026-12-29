@@ -6,6 +6,8 @@ set -euo pipefail
 DB_CONTAINER="${DB_CONTAINER:-supabase_db_$(sed -n 's/^project_id *= *"\(.*\)"/\1/p' "$(dirname "$0")/../../config.toml")}"
 U=00000000-0000-0000-0000-00000000aa01 R=00000000-0000-0000-0000-00000000aa02 C=00000000-0000-0000-0000-00000000aa03
 G=00000000-0000-0000-0000-00000000aa04 C2=00000000-0000-0000-0000-00000000aa05
+# The clients anonymised below, exactly.
+GONE=$(printf "'00000000-0000-0000-0000-0000000ab00%s'," 1 2 3 4 5 6); GONE=${GONE%,}
 LOG=$(mktemp)
 # Any SQL error stops the session: its text goes to the log, and its last line to the answer, so that a check names the
 # refusal it expects. A syntax error or a missing right can then not pass for one.
@@ -32,9 +34,9 @@ delete from public.ai_proposals where staff_id = '$U'; delete from public.ai_oau
 delete from public.ai_tokens where grant_id in (select id from public.ai_grants where staff_id = '$U');
 delete from public.ai_grants where staff_id = '$U'; delete from public.ai_access where staff_id = '$U';
 delete from public.ai_oauth_clients where id = 'race-client-1'; delete from public.audit_events where actor_id = '$U';
-delete from public.payments where request_id = '$R'; delete from public.request_events where request_id in (select id from public.service_requests where client_id in ('$C', '$C2') or client_id::text like '%0ab00_');
-delete from public.service_requests where client_id in ('$C', '$C2') or client_id::text like '%0ab00_'; delete from public.clients where id in ('$C', '$C2') or id::text like '%0ab00_';
-delete from public.audit_events where metadata->>'client_id' like '%0ab00_';
+delete from public.payments where request_id = '$R'; delete from public.request_events where request_id in (select id from public.service_requests where client_id in ('$C', '$C2') or client_id in ($GONE));
+delete from public.service_requests where client_id in ('$C', '$C2') or client_id in ($GONE); delete from public.clients where id in ('$C', '$C2') or id in ($GONE);
+delete from public.audit_events where metadata->>'client_id' in ($GONE);
 delete from public.service_prices where scope = 'pkg:race/test'; delete from public.staff_profiles where id = '$U'; delete from auth.users where id = '$U';
 update public.ai_settings set enabled = ${SWITCHES%,*}, actions_enabled = ${SWITCHES#*,};
 SQL
@@ -79,8 +81,8 @@ OUT=$(apply "$ID"); all_done
 check 'an edit made during the approval wins' "$OUT $(q -c "select status from public.service_requests where id = '$R'")" '{"error": "changed"} contacted'
 
 ID=$(on_request message '{"channel":"whatsapp","body":"Bonjour"}')
-TAKEN=$(for _ in 1 2 3; do person "select public.ai_claim_proposal('$ID') ? 'kind';" & done; wait)
-check 'one person takes a message' "$(grep -c '^t$' <<<"$TAKEN")" 1
+TAKEN=$(for _ in 1 2 3; do person "select coalesce(c ->> 'error', c ->> 'kind') from public.ai_claim_proposal('$ID') c;" & done; wait)
+check 'one person takes a message' "$(sort <<<"$TAKEN" | uniq -c | xargs)" '2 decided 1 message'
 
 ID=$(assistant "select public.ai_propose('price', '{\"service\":\"assistance\",\"scope\":\"pkg:race/test\",\"amount_cents\":100,\"note\":\"race\"}', 'race');")
 slowly "insert into public.service_prices (service_type, scope, amount_cents) values ('assistance', 'pkg:race/test', 999)" & sleep 0.2
@@ -112,6 +114,13 @@ for i in 1 2 3 4 5; do
 done
 check 'nothing remains of an anonymised client' "$LEFT" 0
 
+# A PDF made while the client is anonymised is refused, or removed with the others.
+X=00000000-0000-0000-0000-0000000ab006 Y=00000000-0000-0000-0000-0000000ac006
+q -c "insert into public.clients (id, first_name, last_name) values ('$X', 'Race', 'Anonyme'); insert into public.service_requests (id, client_id, service_type, source) values ('$Y', '$X', 'assistance', 'manual')"
+slowly "select public.anonymise_client('$X', 'request')" & sleep 0.2
+OUT=$(person "insert into public.request_documents (request_id, kind, storage_path, file_name, uploaded_by) values ('$Y', 'contract', 'request/$Y/race.pdf', 'race.pdf', '$U');"); all_done
+check 'no document for a client being anonymised' "$OUT" 'This client was anonymised'
+
 # Everything against everything, several times: whatever wins, nothing deadlocks and nothing survives a removal.
 LEFT=0
 for i in 1 2 3 4 5; do
@@ -131,5 +140,5 @@ for i in 1 2 3 4 5; do
 done
 check 'nothing survives a removal of access' "$LEFT" 0
 # Every other error of this file, deadlocks included, is a failure.
-check 'only expected refusals' "$(grep 'ERROR' "$LOG" | grep -Ev 'ERROR:  (Target changed|Target not found|Not allowed|AI access is not open for this person|Already waiting: .*)$' | sort | uniq -c || true)" ''
+check 'only expected refusals' "$(grep 'ERROR' "$LOG" | grep -Ev 'ERROR:  (Target changed|Target not found|Not allowed|This client was anonymised|AI access is not open for this person|Already waiting: .*)$' | sort | uniq -c || true)" ''
 exit $FAILED

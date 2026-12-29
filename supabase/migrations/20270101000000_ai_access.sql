@@ -321,6 +321,9 @@ language sql stable security definer set search_path = '' as $$
     from public.service_requests r join public.clients c on c.id = r.client_id where r.id = p_request
 $$;
 
+create function public.ai_recipient_version(p_client uuid, p_address text) returns text
+language sql immutable set search_path = '' as $$ select md5(p_client || '|' || coalesce(p_address, '')) $$;
+
 -- What a proposal is about, as it is now. Compared when a person approves: any difference voids the proposal. With
 -- p_lock the target stays locked until the end of the transaction, so nothing changes between the check and the write.
 -- Null: the target does not exist.
@@ -340,7 +343,7 @@ begin
       select md5(d::text) into v from public.ai_document_inputs(p_request, p_payload) d;
     elsif p_kind = 'message' then
       -- Who receives it, and at which address. Not the state of the request: a note added meanwhile must not void it.
-      select md5(c.id || '|' || coalesce(case when p_payload ->> 'channel' = 'email' then c.email::text else c.phone_e164 end, '')) into v
+      select public.ai_recipient_version(c.id, case when p_payload ->> 'channel' = 'email' then c.email::text else c.phone_e164 end) into v
         from public.service_requests r join public.clients c on c.id = r.client_id where r.id = p_request;
     else
       -- A payment recorded meanwhile counts, although it does not move updated_at.
@@ -792,12 +795,22 @@ begin
 end;
 $$;
 
--- Which proposals are out of date, for the page where a person decides: also a message taken but not sent yet, whose
--- recipient changed.
+-- Where to send the messages this person took. Address and check in one statement: a message whose client or contact changed
+-- since the approval is not returned, and the page then shows no link.
+create function public.ai_message_addresses() returns table (id uuid, address text)
+language sql stable security definer set search_path = '' as $$
+  select p.id, a.address
+    from public.ai_proposals p join public.service_requests r on r.id = p.request_id join public.clients c on c.id = r.client_id
+   cross join lateral (select case when p.payload ->> 'channel' = 'email' then c.email::text else c.phone_e164 end as address) a
+   where p.kind = 'message' and p.status = 'running' and p.decided_by = auth.uid() and public.staff_role() in ('admin', 'agent')
+     and p.target_version = public.ai_recipient_version(c.id, a.address)
+$$;
+
+-- Which waiting proposals are out of date, for the page where a person decides.
 create function public.ai_stale_proposals() returns setof uuid
 language sql stable security definer set search_path = '' as $$
   select p.id from public.ai_proposals p
-   where (p.status = 'pending' or p.status = 'running' and p.kind = 'message')
+   where p.status = 'pending'
      and (public.staff_role() = 'admin' or (p.staff_id = auth.uid() and public.staff_role() = 'agent'))
      and p.target_version is distinct from public.ai_target_version(p.kind, p.payload, p.request_id, false)
 $$;
@@ -915,6 +928,23 @@ $$;
 create trigger ai_forget_client after update on public.clients
   for each row when (old.anonymised_at is null and new.anonymised_at is not null) execute function public.ai_forget_client();
 
+-- A PDF being made, or a file being sent, when the client is anonymised: it must not bring their name back. The anonymisation
+-- holds the client; this waits for it, then refuses.
+create function public.document_client_guard() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_gone timestamptz;
+begin
+  select c.anonymised_at into v_gone from public.clients c
+   where c.id = (select r.client_id from public.service_requests r where r.id = new.request_id) for share;
+  if v_gone is not null then raise exception 'This client was anonymised' using errcode = 'P0001'; end if;
+  return new;
+end;
+$$;
+revoke all on function public.document_client_guard() from public, anon, authenticated;
+create trigger document_client_guard before insert on public.request_documents
+  for each row execute function public.document_client_guard();
+
 create policy ai_settings_select on public.ai_settings for select to authenticated using (public.staff_role() is not null);
 create policy ai_access_select on public.ai_access for select to authenticated using (public.staff_role() = 'admin' or staff_id = auth.uid());
 create policy ai_grants_select on public.ai_grants for select to authenticated
@@ -950,7 +980,7 @@ grant execute on function public.ai_can(text), public.ai_staff_id(), public.ai_c
 
 grant execute on function public.ai_create_token(text, text[], text), public.ai_create_code(text, text, text, text, text[]), public.ai_client_info(text),
   public.ai_revoke(uuid), public.ai_set_switches(boolean, boolean), public.ai_set_access(uuid, boolean), public.ai_claim_proposal(uuid, text),
-  public.ai_close_proposal(uuid, boolean, text), public.ai_refuse_proposal(uuid, text), public.ai_stale_proposals(),
+  public.ai_close_proposal(uuid, boolean, text), public.ai_refuse_proposal(uuid, text), public.ai_stale_proposals(), public.ai_message_addresses(),
   public.ai_apply_proposal(uuid, timestamptz, boolean) to authenticated;
 
 grant execute on function public.ai_authenticate(text), public.ai_begin(uuid, text, text, int), public.ai_finish(bigint, text, uuid),

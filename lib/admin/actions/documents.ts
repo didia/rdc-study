@@ -5,7 +5,7 @@ import {z} from 'zod';
 
 import {requireStaff} from '../auth';
 import {DOCUMENT_KINDS, registrationFileName} from '../documents';
-import {makeContract, makeReceipt} from '../document-files';
+import {discardFile, makeContract, makeReceipt} from '../document-files';
 import type {FormState} from '../form-state';
 import {submittedValues} from '../form-state';
 import {t} from '../i18n';
@@ -43,6 +43,8 @@ export async function registerDocument(input: z.infer<typeof registerSchema>): P
     size_bytes: parsed.data.size,
     uploaded_by: user.id,
   });
+  // Everything about an anonymised client goes. Any other refusal leaves the file: its path came from the browser.
+  if (error?.message === 'This client was anonymised') await discardFile(path);
   refresh(requestId);
   return error ? {error: t('admin.documents.register-failed')} : {};
 }

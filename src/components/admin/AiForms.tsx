@@ -144,11 +144,11 @@ export function AiDecisionForm({proposalId, message, body, canApprove, outdated}
 }
 
 // Approved, but it ends outside the console: a message to send, or something that was interrupted.
-export function AiFinishForm({proposalId, message, body, link}: {proposalId: string; message?: MessageTarget; body?: string; link: 'yes' | 'other' | 'changed'}) {
+export function AiFinishForm({proposalId, message, body, address, link}: {proposalId: string; message?: MessageTarget; body?: string; address: string | null; link: 'yes' | 'other' | 'changed'}) {
   const [state, action, pending] = useActionState(decideAiProposal, undefined);
-  const href = !message ? null : message.channel === 'email'
-    ? message.email && `mailto:${message.email}?subject=${encodeURIComponent(`RDC Études – ${message.reference}`)}&body=${encodeURIComponent(body ?? '')}`
-    : message.phoneE164 && `https://wa.me/${message.phoneE164.replace('+', '')}?text=${encodeURIComponent(body ?? '')}`;
+  const href = !message || !address ? null : message.channel === 'email'
+    ? `mailto:${address}?subject=${encodeURIComponent(`RDC Études – ${message.reference}`)}&body=${encodeURIComponent(body ?? '')}`
+    : `https://wa.me/${address.replace('+', '')}?text=${encodeURIComponent(body ?? '')}`;
   if (state?.success) return <Feedback state={state} />;
   return (
     <form action={action} className={styles.form}>

@@ -1257,6 +1257,13 @@ export type Database = {
         Args: { p_emails: string[]; p_phones: string[] }
         Returns: boolean
       }
+      ai_message_addresses: {
+        Args: never
+        Returns: {
+          address: string
+          id: string
+        }[]
+      }
       ai_permissions_for: {
         Args: { p_role: Database["public"]["Enums"]["staff_role"] }
         Returns: string[]
@@ -1269,6 +1276,10 @@ export type Database = {
           p_request?: string
           p_seen?: string
         }
+        Returns: string
+      }
+      ai_recipient_version: {
+        Args: { p_address: string; p_client: string }
         Returns: string
       }
       ai_redirect_key: { Args: { p_uri: string }; Returns: string }

@@ -2,6 +2,7 @@ import 'server-only';
 import {randomUUID} from 'crypto';
 
 import type {requireStaff} from './auth';
+import {createSupabaseServiceClient} from './db/server';
 import {packageLabel} from './catalogue';
 import {documentPath, receiptBlocker} from './documents';
 import type {FormState} from './form-state';
@@ -23,6 +24,15 @@ export type DocumentInputs = {
   payment: {kind: string; amount_cents: number; currency: string; method: string; external_ref: string | null; paid_at: string; voided_at: string | null} | null;
 };
 
+// If the file cannot be removed now, the retention job does it.
+export async function discardFile(path: string) {
+  const db = createSupabaseServiceClient();
+  const {error} = await db.storage.from('request-docs').remove([path]);
+  if (!error) return;
+  const {error: queueError} = await db.from('storage_delete_queue').upsert({path});
+  if (queueError) throw new Error('A refused document could not be removed');
+}
+
 async function storePdf(
   ctx: Awaited<ReturnType<typeof requireStaff>>,
   requestId: string,
@@ -42,7 +52,10 @@ async function storePdf(
     size_bytes: bytes.length,
     uploaded_by: ctx.user.id,
   });
-  return error ? t('admin.documents.register-failed') : null;
+  if (!error) return null;
+  // Refused, for example because the client was anonymised meanwhile: the file must not stay behind.
+  await discardFile(path);
+  return t('admin.documents.register-failed');
 }
 
 const today = () => formatDate(new Date().toISOString());

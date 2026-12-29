@@ -72,6 +72,7 @@ describe('permissions', () => {
     expect(chosenPermissions(['ops.read', 'finance.read'], 'agent')).toEqual([]);
     expect(chosenPermissions(['ops.propose'], 'admin'), 'reading is never added in silence').toEqual([]);
     expect(requestedPermissions('ops.propose offline_access', 'admin')).toEqual(['ops.read', 'ops.propose']);
+    for (const word of ['constructor', 'toString', '__proto__']) expect(requestedPermissions(`ops.read ${word}`, 'admin'), word).toEqual([]);
     expect(requestedPermissions('ops.read other', 'admin'), 'one unknown scope refuses the request').toEqual([]);
     expect(requestedPermissions('unknown', 'admin'), 'an unknown scope is not everything').toEqual([]);
     expect(requestedPermissions('offline_access', 'agent')).toEqual(requestedPermissions('', 'agent'));

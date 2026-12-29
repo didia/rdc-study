@@ -23,7 +23,7 @@ export function readContentItems(root = process.cwd()): ContentItem[] {
       const relative = path.relative(root, file).split(path.sep).join('/');
       return {
         collection, path: relative, slug: relative.replace(`data/${collection}/`, '').replace(/\.md$/, ''), title: String(data.title ?? ''), draft: data.draft === true,
-        deadline: day(data.deadline), verifiedAt: day(data.verifiedAt ?? data.reviewedAt), sourceUrl: data.sourceUrl || null, recurring: data.recurring === true, date: day(data.date ?? data.updated),
+        deadline: day(data.deadline), verifiedAt: day(collection === 'guides' ? data.reviewedAt : data.verifiedAt), sourceUrl: data.sourceUrl || null, recurring: data.recurring === true, date: day(data.date ?? data.updated),
       };
     }),
   );

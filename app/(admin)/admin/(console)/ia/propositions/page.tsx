@@ -22,9 +22,11 @@ export default async function ProposalsPage() {
     supabase.from('ai_proposals').select(SELECT).eq('status', 'running').order('decided_at').limit(100),
     supabase.from('ai_proposals').select(SELECT).not('status', 'in', '(pending,running)').order('decided_at', {ascending: false}).limit(20),
   ]);
-  const stale = await supabase.rpc('ai_stale_proposals');
-  if (pending.error || running.error || decided.error || stale.error) throw new Error('Proposals could not be read');
+  const [stale, addresses] = await Promise.all([supabase.rpc('ai_stale_proposals'), supabase.rpc('ai_message_addresses')]);
+  if (pending.error || running.error || decided.error || stale.error || addresses.error) throw new Error('Proposals could not be read');
   const outdated = new Set(stale.data as string[]);
+  // Only what the database confirmed: this person took the message, and the address is still the approved one.
+  const confirmed = new Map(addresses.data.map((a) => [a.id, a.address as string | null]));
   // Two people may share a name: a merge shows what tells them apart.
   const merged = pending.data.filter((p) => p.kind === 'client_merge').flatMap((p) => [(p.payload as any).keep, (p.payload as any).drop] as string[]);
   const clients = merged.length ? await supabase.from('clients').select('id, first_name, last_name, email, phone, origin_country, created_at, requests:service_requests(reference)').in('id', merged) : null;
@@ -82,8 +84,8 @@ export default async function ProposalsPage() {
                 <p className={styles.muted}>{t('admin.ai.taken-by', {name: (p.decider as {full_name: string} | null)?.full_name ?? '?', ago: timeAgo(p.decided_at)})}</p>
                 {/* Only the person who took a message can send it: two links would be two messages. */}
                 <AiFinishForm
-                  proposalId={p.id} body={(p.payload as any).body} message={messageOf(p, request)}
-                  link={outdated.has(p.id) ? 'changed' : p.decided_by === profile.id ? 'yes' : 'other'}
+                  proposalId={p.id} body={(p.payload as any).body} message={messageOf(p, request)} address={confirmed.get(p.id) ?? null}
+                  link={confirmed.has(p.id) ? 'yes' : p.decided_by === profile.id ? 'changed' : 'other'}
                 />
               </div>
             );

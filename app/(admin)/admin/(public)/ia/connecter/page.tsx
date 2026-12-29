@@ -13,6 +13,11 @@ import {PERMISSIONS, requestedPermissions} from '@/lib/ai/policy';
 // An application (Claude, ChatGPT) sends its user here to ask for access. Sign-in and second factor come first.
 export default async function ConnectPage({searchParams}: {searchParams: Promise<Record<string, string | string[] | undefined>>}) {
   const raw = await searchParams;
+  const problem = (key: string) => (
+    <AuthCard title={t('admin.ai.consent-title')}><p className={styles.alertError} role="alert">{t(key)}</p></AuthCard>
+  );
+  // A parameter given twice has no single meaning: refused, never read as absent.
+  if (Object.values(raw).some(Array.isArray)) return problem('admin.ai.consent-invalid');
   const one = (key: string) => (typeof raw[key] === 'string' ? (raw[key] as string) : '');
   const here = `/admin/ia/connecter?${new URLSearchParams(Object.entries(raw).flatMap(([k, v]) => (typeof v === 'string' ? [[k, v]] : [])))}`;
 
@@ -22,9 +27,6 @@ export default async function ConnectPage({searchParams}: {searchParams: Promise
   if (ctx.status === 'mfa_setup_required') redirect('/admin/securite?obligatoire=1');
   if (ctx.status !== 'ok' || !hasRole(ctx.profile.role, 'agent')) redirect('/admin/acces-refuse?raison=role');
 
-  const problem = (key: string) => (
-    <AuthCard title={t('admin.ai.consent-title')}><p className={styles.alertError} role="alert">{t(key)}</p></AuthCard>
-  );
   const {data: aal} = await ctx.supabase.auth.mfa.getAuthenticatorAssuranceLevel();
   if (aal?.currentLevel !== 'aal2') return problem('admin.ai.second-factor');
   const [{data: settings}, {data: access}, {data: client}] = await Promise.all([

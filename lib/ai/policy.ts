@@ -13,7 +13,7 @@ export const PERMISSIONS = {
 
 export type AiPermission = keyof typeof PERMISSIONS;
 export const PERMISSION_CODES = Object.keys(PERMISSIONS) as AiPermission[];
-export const isPermission = (value: string): value is AiPermission => value in PERMISSIONS;
+export const isPermission = (value: string): value is AiPermission => (PERMISSION_CODES as string[]).includes(value);
 
 /** Same rule as ai_permissions_for in the database (which decides). */
 export const permissionsForRole = (role: string): AiPermission[] =>
