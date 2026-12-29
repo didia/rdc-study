@@ -11,7 +11,7 @@ tags:
   - france
   - bourse d’études
   - campus france
-thumbnail: /images/uploads/bourses-détudes-eiffel-excellence-program.png
+thumbnail: /images/uploads/bourses-détudes-eiffel-excellence-program.png
 startDate: 2022-10-02T23:21:16.021Z
 levels:
   - graduate

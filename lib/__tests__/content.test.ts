@@ -26,12 +26,14 @@ const pages = new Set(
       : `/${collection === 'scholarships' ? 'bourses' : 'articles'}/${path.basename(file, '.md')}`
   )
 );
+// Exact names, as on the Linux server: macOS ignores case and accent encoding.
+const images = new Set(fs.readdirSync(path.join(ROOT, 'public/images'), {recursive: true, encoding: 'utf-8'}).map((f) => `/images/${f}`));
 const redirects = fs.readFileSync(path.join(ROOT, 'next.config.mjs'), 'utf-8');
 
 describe('content', () => {
   it.each(files.map((f) => [f.name, f] as const))('%s', (_name, {collection, data, content}) => {
     expect(contentProblems(collection, data)).toEqual([]);
-    const missing = localImages(data.thumbnail, content).filter((src) => !fs.existsSync(path.join(ROOT, 'public', decodeURI(src))));
+    const missing = localImages(data.thumbnail, content).filter((src) => !images.has(decodeURI(src)));
     expect(missing, 'missing images').toEqual([]);
     const broken = internalLinks(content).filter((link) => !pages.has(link) && !redirects.includes(`'${link}'`));
     expect(broken, 'broken internal links').toEqual([]);
