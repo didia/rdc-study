@@ -1,53 +1,52 @@
 ---
-title: >-
-  Bourses internationales en physique théorique à l’Institut Périmètre de
-  Physique Théorique au Canada
-deadline: 2020-02-02T02:00:00.000Z
-excerpt: >-
-  L’institut Périmètre de Physique Théorique offre une bourse complète en Master
-  pour les étudiants internationaux.
+draft: false
+title: Master de physique théorique à l’Institut Périmètre au Canada, avec bourse complète
+deadline: 2027-01-24T22:59:00.000Z
+excerpt: Un master de physique au Canada avec études, logement, repas et
+  assurance payés. Ouvert à tous les pays, sans frais de dossier. La date limite
+  est le 24 janvier 2027.
 thumbnail: /images/uploads/header.png
-startDate: 2019-11-01T14:10:28.051Z
+startDate: 2026-12-29T00:00:00.000Z
 levels:
   - graduate
 targetCountries:
   - ca
+sourceUrl: https://perimeterinstitute.ca/training/masters-program/psi-how-apply
+verifiedAt: 2026-12-29
+recurring: true
 ---
+L’Institut Périmètre est un grand centre de recherche en physique, au Canada. Son programme *Perimeter Scholars International* (PSI) dure environ dix mois. Il donne un **master de physique de l’Université de Waterloo**. Les cours sont en anglais.
+
 ## En quoi consiste la bourse ?
 
-Chaque année, environ 30 étudiants de pays du monde entier sont admis au programme unique de <a href="http://perimeterinstitute.ca/training/about-psi" target="_blank" rel="noopener noreferrer">l’ISP</a>,  Perimeter Scholars International, qui accepte les candidatures d’élèves exceptionnels, enthousiastes et interactifs ayant obtenu un diplôme de premier cycle en physique et / ou en mathématiques avec un minimum de trois cours de premier cycle ou de cycles supérieurs en physique autres que l’introduction à la physique.
+Des bourses complètes sont prévues pour les étudiants admis. Elles peuvent couvrir :
 
-La bourse couvre:
+* les frais d’études ;
+* le logement et les repas ;
+* une allocation pour vivre ;
+* l’assurance santé ;
+* le matériel informatique et les documents de cours ;
+* une aide pour le voyage.
 
-* Cours complet
-* Hébergement
-* Alimentation
-* Allocation de subsistance
-* Assurance santé
-* Livre et matériel
-* Matériel informatique nécessaire
-* Supplément de voyage
+L’institut ne publie pas les montants. Vous n’avez pas de dossier de bourse à part : elle est étudiée avec votre admission.
 
-## Quels sont les critères de la bourse ?
+## Qui peut postuler ?
 
-Si vous souhaitez postuler à la bourse, vous devez avoir suivi les cours suivants:
+* Vous avez une licence en physique ou en mathématiques, avec de très bons résultats. D’autres diplômes sont acceptés dans des cas exceptionnels.
+* Vous connaissez déjà la mécanique classique, l’électromagnétisme, la relativité restreinte, la mécanique quantique et la physique statistique.
+* Le programme accueille des étudiants du monde entier. Aucune limite de nationalité n’est indiquée.
 
-* Mécanique Classique
-* Électromagnétisme
-* Mécanique quantique
-* Physique statistique
+**Le test d’anglais** est facultatif au premier envoi, mais fortement conseillé s’il existe dans votre pays. Si vous êtes admis, vous devrez remplir les conditions de l’Université de Waterloo.
 
 ## Comment postuler ?
 
-Le dépôt de candidature se fait en ligne sur <a href="https://apply.perimeterinstitute.ca/prog/2020PSI/" target="_blank" rel="noopener noreferrer">le site de l’institut.</a> 
+La demande se fait en ligne, **sans frais de dossier**, à partir de [la page officielle](https://perimeterinstitute.ca/training/masters-program/psi-how-apply). Préparez :
 
-Vous devez soumettre les documents suivants:
+* vos relevés de notes (les copies non officielles sont acceptées au début) ;
+* un CV à jour ;
+* une lettre de motivation de 5 000 caractères au maximum ;
+* les noms et adresses e-mail d’**au moins trois professeurs** qui écriront pour vous. Ils reçoivent un message automatique : prévenez-les dès maintenant.
 
-* Relevés de notes officiels
-* Curriculum Vitae actuel (CV)
-* Une lettre de motivation
-* Un minimum de trois lettres de recommandations et adresse email
-* Éléments facultatifs que vous pouvez également inclure dans votre application: liste de publications; Matériel supplémentaire, résultat de score GRE et résultat de score TOEFL / IETS.
+La date limite est le **24 janvier 2027 à 23 h 59, heure de Toronto**. Il est alors 5 h 59 le 25 janvier à Kinshasa. N’attendez pas la dernière nuit.
 
-**NB:** Les candidats doivent envoyer par la poste des copies papier des relevés de notes officiels et des notes de l’examen d’anglais. Les transcriptions finales officielles doivent être reçues directement de l’institution émettrice dans des enveloppes signées et scellées. Toute autre documentation peut être téléchargée sur l’application en ligne.
-
+Certains candidats passent ensuite un entretien. Plus de détails dans [les questions fréquentes](https://perimeterinstitute.ca/training/masters-program/psi-frequently-asked-questions) et sur [la page des bourses](https://perimeterinstitute.ca/training/masters-program/psi-financial-support), en anglais.
