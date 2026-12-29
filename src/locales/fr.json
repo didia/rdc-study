@@ -98,7 +98,7 @@
 
   "scholarship-deadline.expiration-date": "Expire le '<time datetime=\"{date}\">'{deadline}'</time>'",
   "scholarship-deadline.expired": "Clôturée le '<time datetime=\"{date}\">'{deadline}'</time>'",
-  "scholarship-deadline.no-expiration": "Aucune date limite",
+  "scholarship-deadline.no-expiration": "Date limite non précisée",
   "scholarship-deadline.remaining-days": "'<time datetime=\"{date}\">'{days, plural,\n =0 {Dernier jour aujourd’hui}\n one {Dernier jour demain}\n other {# jours restants}}'</time>'",
 
   "scholarship-levels.all": "Tous les niveaux académiques",
@@ -320,7 +320,7 @@
   "site.scholarships.filters.deadline-all": "Toutes",
   "site.scholarships.filters.deadline-week": "Cette semaine",
   "site.scholarships.filters.deadline-month": "Ce mois-ci",
-  "site.scholarships.filters.deadline-none": "Aucune date limite",
+  "site.scholarships.filters.deadline-none": "Date limite non précisée",
   "site.scholarships.empty": "Aucune bourse ne correspond à ces critères.",
   "site.scholarships.load-more": "Voir plus",
   "site.guides.eyebrow": "Guides par pays",

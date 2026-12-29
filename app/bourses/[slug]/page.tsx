@@ -49,11 +49,13 @@ export default async function ScholarshipRoute({params}: {params: Promise<{slug:
         levels: scholarship.levels,
         metaImage: scholarship.metaImage || {src: scholarship.thumbnail, width: 1200, height: 630},
         path: scholarship.path,
+        sourceUrl: scholarship.sourceUrl,
         tags: scholarship.tags,
         targetCountries: scholarship.targetCountries,
         thumbnail: scholarship.thumbnail,
         thumbnailCredits: scholarship.thumbnailCredits,
         title: scholarship.title,
+        verifiedAt: scholarship.verifiedAt,
       }}
       otherScholarships={otherScholarshipsMapped}
     />
