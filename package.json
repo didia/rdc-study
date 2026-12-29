@@ -60,7 +60,7 @@
   },
   "devDependencies": {
     "@netlify/functions": "^6.0.2",
-    "@netlify/plugin-nextjs": "^5.16.5",
+    "@netlify/plugin-nextjs": "^5.16.13",
     "@playwright/test": "^1.64.0",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
