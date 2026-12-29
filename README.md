@@ -7,8 +7,7 @@ This the repository for the rdc-study project.
 ```sh
 npm install
 npm run dev        # http://localhost:3000
-npm run typecheck  # TypeScript
-npm test           # Vitest (pure logic)
+npm run check      # lint, types, tests and content, in parallel
 npm run build      # production build (+ sitemap/robots via next-sitemap)
 ```
 

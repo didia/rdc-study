@@ -225,6 +225,8 @@ export async function getScholarships(showDraft = false): Promise<Scholarship[]>
         path: `/bourses/${fileName}`,
         timestamp: deadlineTimestamp,
         draft: Boolean(data.draft),
+        sourceUrl: data.sourceUrl || undefined,
+        verifiedAt: data.verifiedAt ? new Date(data.verifiedAt).toISOString() : undefined,
         metaImage: data.thumbnail
           ? {src: resolveImagePath(data.thumbnail), width: 1200, height: 630}
           : undefined,

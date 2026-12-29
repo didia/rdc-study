@@ -12,6 +12,17 @@
 | Uptime | HTTP check on `https://www.rdcetudes.com/api/requests/health` (expects `{"ok":true}`, touches no data) |
 | Plan limits | Supabase → Organization → Usage: email alert at **70 %** of database size, egress and storage |
 
+## Delivery
+
+- `master` is what production serves. The check `ci-ok` groups lint, types, tests, content, build, database and
+  browser tests.
+- **Site monitor** (GitHub Actions) tests the public site after each merge, once the new version is online, and twice a
+  day. A failure is emailed by GitHub. By hand: `npm run smoke -- https://www.rdcetudes.com`.
+- **Rollback:** Netlify, Deploys, choose the last good deploy, *Publish deploy*. Then revert the pull request. The
+  database is never rolled back: correct it with a new migration.
+- **Emergency:** if CI itself is broken, an admin may switch off the `master` rule in the repository settings, merge,
+  and switch it back on the same day. Write why in the pull request.
+
 ## Secrets and keys
 
 - `SUPABASE_SERVICE_ROLE_KEY` lives only in Netlify (server-side) and in the GitHub secrets used by the backup job.

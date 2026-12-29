@@ -4,7 +4,6 @@
 import React from 'react';
 import T from 'prop-types';
 import {useIntl} from 'react-intl';
-import classnames from 'classnames';
 
 // Styles
 import styles from './styles.module.scss';

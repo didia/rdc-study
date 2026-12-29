@@ -1,0 +1,15 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["react", "nextjs", "typescript", "import"],
+  "categories": {"correctness": "error"},
+  "ignorePatterns": [".next/**", "public/**", "aws/**", "playwright-report/**", "test-results/**"],
+  "rules": {
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "warn",
+    "react/incompatible-library": "off",
+    "react/set-state-in-effect": "off",
+    "react/static-components": "off",
+    "react/purity": "off",
+    "no-control-regex": "off"
+  }
+}

@@ -24,7 +24,7 @@ const NewsletterBand = ({tone = 'deep'}) => {
       await subscribeToNewsletter({email});
       analyticsPushEvent({category: 'Newsletter', action: 'SubscribeSuccess', label: window.location.pathname});
       setStatus('success');
-    } catch (error) {
+    } catch {
       setStatus('error');
     }
   };

@@ -5,6 +5,9 @@ import path from 'path';
 const nextConfig = {
   trailingSlash: false,
 
+  // Netlify gives the commit at build time only; the health route reports it so a deploy can be verified.
+  env: {APP_VERSION: process.env.COMMIT_REF || ''},
+
   // The console and the intake route read Markdown content (data/**) at request time: ship it with the functions.
   outputFileTracingIncludes: {
     '/admin/**': ['./data/assistance-packages/**/*', './data/articles/**/*', './data/guides/**/*', './data/scholarships/**/*'],

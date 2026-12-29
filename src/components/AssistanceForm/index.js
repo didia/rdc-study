@@ -28,11 +28,12 @@ const FLOW_STAGES = [
   {label: 'Validation', steps: [Steps.AccompagnementTerms, Steps.FormSubmitted]}
 ];
 
-const MasterForm = ({assistancePackages, services, guideSlugs, fromGuide, service, prices}) => {
+const MasterForm = ({assistancePackages, services, guideSlugs, fromGuide, prices}) => {
   const currentStepRef = useRef(null);
 
   const currentStep = useAssistanceFormStore((s) => s.currentStep);
-  const previousSteps = useAssistanceFormStore((s) => s.previousSteps);
+  // Subscribed on purpose: `previousStep` below is computed from it.
+  useAssistanceFormStore((s) => s.previousSteps);
   const setCurrentStep = useAssistanceFormStore((s) => s.setCurrentStep);
   const setPreviousSteps = useAssistanceFormStore((s) => s.setPreviousSteps);
   const initialize = useAssistanceFormStore((s) => s.initialize);

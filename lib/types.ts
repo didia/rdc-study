@@ -52,6 +52,9 @@ export type Scholarship = {
   path: string;
   timestamp: number;
   draft: boolean;
+  /** Official page the facts come from, and the day someone checked it. */
+  sourceUrl?: string;
+  verifiedAt?: string;
   metaImage?: {
     src: string;
     width: number;

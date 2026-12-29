@@ -5,6 +5,13 @@ on:
     branches: [master, main]
   pull_request: # any base branch, so stacked PRs get checked too
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -25,11 +32,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Type check
-        run: npm run typecheck
-
-      - name: Unit tests
-        run: npm test
+      - name: Lint, types, tests and content
+        run: npm run check
 
       - name: Build
         run: npm run build
@@ -103,3 +107,12 @@ jobs:
             test-results/
           retention-days: 7
 
+  # The only check `master` requires: green when every job above is green.
+  ci-ok:
+    if: always()
+    needs: [build, database, e2e]
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo '${{ toJSON(needs) }}'
+          [ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" = "false" ]
