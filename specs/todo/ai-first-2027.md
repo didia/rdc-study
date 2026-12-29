@@ -20,10 +20,14 @@ and part of its code, and departs from it where RDC Etudes is different (section
 | R14 | Site monitor after each merge and twice a day, rollback written | Try the rollback once |
 | R20 | Decision written; draft of the privacy text in `documentation/privacy-ai-draft.md` | Legal review, then publish. No real student data before that |
 | R21-R27 | **Code done.** `/api/mcp`, OAuth for Claude and ChatGPT, tokens, permissions, approvals, journal, switches. Driven for real from Claude Code and Codex on synthetic data (2026-12-29) | R01, `SUPABASE_JWT_SECRET`, turn on `/admin/ia`, connect the real accounts |
-| R30-R35 | Code done: ranked brief, Monday review, job tracking, seven playbooks served as MCP prompts | Same as above |
+| R30-R35 | Code done: ranked brief, Monday review, job tracking, playbooks served as MCP prompts | Same as above |
 | R40-R41 | Six programmes checked on official pages (#1582); weekly watch scheduled on Mondays in T3 Code. Expired entries stay reachable, marked as expired, and out of `/bourses` | Merge #1582, then one PR a week. 15 open scholarships is not reached yet |
 | R42 | Done: the digest warns about closing scholarships and when fewer than 5 are open | None |
 | R43 | Playbook `revue-guides` and `reviewedAt` field; one page a week scheduled on Thursdays in T3 Code | Merge one PR a week. None of the 39 pages is reviewed yet |
+| R44 | Not started: a request keeps the address of the form, not of the page that brought the student | R01 first, then a decision on what the site may remember (privacy) and access to Search Console |
+| R50 | Done: labels, issue template, playbook `backlog`, register of switches in `documentation/operations.md` | Write issues and add `ready-agent` |
+| R51 | Rules written in the playbooks `incident` and `backlog`. Not automatic: nothing opens an issue from Sentry | Production in use, then decide the trigger |
+| R52 | Not before a stable month in production | R01, then one month |
 
 ## 1. Goal
 
