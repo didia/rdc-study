@@ -32,16 +32,10 @@ Elle couvre les frais d’études, le voyage, l’assurance et la vie sur place,
 
 Tous les cours sont en anglais. **Chaque formation a sa propre date limite.**
 
-| Formation | Date limite |
-| --- | --- |
-| Bachelier en informatique appliquée | 15 janvier 2027 |
-| Bachelier en gestion hôtelière | 31 janvier 2027 |
-| Master en technologie alimentaire | 1er février 2027 |
-| Master en sciences marines et lacustres | 1er février 2027 |
-| Master en gestion durable des terres | 1er février 2027 |
-| Master en transport, sécurité routière | 1er février 2027 |
-| Master en aquaculture | 28 février 2027 |
-| Master en nutrition et systèmes alimentaires | 28 février 2027 |
+* **Avant le 15 janvier 2027** : bachelier en informatique appliquée.
+* **Avant le 31 janvier 2027** : bachelier en gestion hôtelière.
+* **Avant le 1er février 2027** : masters en technologie alimentaire, en sciences marines et lacustres, en gestion durable des terres, et en transport et sécurité routière.
+* **Avant le 28 février 2027** : masters en aquaculture, et en nutrition et systèmes alimentaires.
 
 Trois masters de l’université d’Anvers font aussi partie du programme : évaluation du développement, mondialisation, gouvernance. Leur date n’était pas publiée sur le site de VLIR-UOS le 29 décembre 2026 : demandez-la à l’université.
 
