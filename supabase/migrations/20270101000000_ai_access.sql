@@ -951,8 +951,22 @@ revoke all on function public.document_client_guard() from public, anon, authent
 create trigger a_document_client_guard after insert on public.request_documents
   for each row execute function public.document_client_guard();
 
--- The files to delete: those queued, and every file still stored for an anonymised client, even one that never got its row
--- (an upload interrupted before it was registered).
+-- What was anonymised stays apart: a request moved there would mix a living file with an erased one.
+create function public.request_client_guard() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if exists (select 1 from public.clients where id in (old.client_id, new.client_id) and anonymised_at is not null) then
+    raise exception 'This client was anonymised' using errcode = 'P0001';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.request_client_guard() from public, anon, authenticated;
+create trigger sr_client_guard before update of client_id on public.service_requests
+  for each row when (old.client_id is distinct from new.client_id) execute function public.request_client_guard();
+
+-- The files to delete: those queued, and those still stored for an anonymised client without a document row (an upload
+-- interrupted before it was registered). Never a file that a row points to.
 create or replace function public.fn_storage_delete_queue() returns text[]
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -964,7 +978,8 @@ begin
     union
     select o.name from public.clients c join public.service_requests r on r.client_id = c.id
       join storage.objects o on o.bucket_id = 'request-docs' and o.name like 'request/' || r.id || '/%'
-     where c.anonymised_at is not null) x), '{}');
+     where c.anonymised_at is not null
+       and not exists (select 1 from public.request_documents d where d.storage_path = o.name)) x), '{}');
 end;
 $$;
 

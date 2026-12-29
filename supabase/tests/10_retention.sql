@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(34);
+select plan(37);
 
 insert into auth.users (id, instance_id, aud, role, email) values
   ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'ra@test.local'),
@@ -93,6 +93,15 @@ insert into storage.objects (bucket_id, name) values
   ('request-docs', 'request/20000000-0000-0000-0000-0000000000a1/lost.pdf'), ('request-docs', 'request/20000000-0000-0000-0000-0000000000a2/kept.pdf');
 select is('request/20000000-0000-0000-0000-0000000000a1/lost.pdf' = any(public.fn_storage_delete_queue()), true, 'a file without a row goes with its anonymised client');
 select is('request/20000000-0000-0000-0000-0000000000a2/kept.pdf' = any(public.fn_storage_delete_queue()), false, 'the files of other clients stay');
+select throws_ok($$update public.service_requests set client_id = '10000000-0000-0000-0000-0000000000a1' where id = '20000000-0000-0000-0000-0000000000a2'$$, 'P0001', 'This client was anonymised', 'a request cannot move to an anonymised client');
+select throws_ok($$update public.service_requests set client_id = '10000000-0000-0000-0000-0000000000a2' where id = '20000000-0000-0000-0000-0000000000a1'$$, 'P0001', 'This client was anonymised', 'nor away from one');
+-- Even if a row were there (forced here), its file would stay.
+set local session_replication_role = replica;
+insert into public.request_documents (request_id, kind, storage_path, file_name) values
+  ('20000000-0000-0000-0000-0000000000a1', 'other', 'request/20000000-0000-0000-0000-0000000000a1/lost.pdf', 'lost.pdf');
+set local session_replication_role = origin;
+select is('request/20000000-0000-0000-0000-0000000000a1/lost.pdf' = any(public.fn_storage_delete_queue()), false, 'a file that a document points to is never deleted here');
+delete from public.request_documents where storage_path like '%/lost.pdf';
 
 select pg_temp.act_as('00000000-0000-0000-0000-0000000000a1');
 select is(public.anonymise_client('10000000-0000-0000-0000-0000000000a1'), '{}'::text[], 'anonymising twice is a no-op');
