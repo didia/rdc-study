@@ -27,7 +27,7 @@ Pour obtenir votre visa, vous devrez convaincre l’officier consulaire que vous
 En outre, vous devez prouver que vous disposez de fonds suffisants pour couvrir la première année de vos études et que vous aurez accès à des fonds suffisants pour couvrir les années d’études suivantes.
 \
 \
-Pour en savoir plus, [consultez notre guide sur les démarches à suivre pour obtenir un visa d’étudiant pour la Belgique.](/guides/belgique/visa)
+Pour en savoir plus, [consultez la page officielle « Visa pour la Belgique »](https://diplomatie.belgium.be/fr/venir-en-belgique/visa-pour-la-belgique)
 
 ## Combien coûtent les études en Belgique?
 

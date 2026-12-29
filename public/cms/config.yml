@@ -1,8 +1,8 @@
+# Editors sign in with GitHub (see documentation/cms-auth.md). Without `base_url`, the sign-in page offers
+# "Sign In with Token"; add `base_url` once the authenticator is deployed to get the GitHub button.
 backend:
-  name: git-gateway
-  accept_roles:
-    - admin
-    - editor
+  name: github
+  repo: didia/rdc-study
   branch: master
   squash_merges: true
 local_backend: true
@@ -75,18 +75,21 @@ collections:
     fields:
       - {label: "Brouillon", name: "draft", widget: "boolean", default: true}
       - {label: "Nom de la bourse", name: "title", widget: "string"}
-      - {label: "Date limite", name: "deadline", widget: "date", required: false}
+      - {label: "Date limite", name: "deadline", widget: "datetime", type: "date", required: false}
       - {label: "Brève", name: "excerpt", widget: "text"}
       - {label: "Contenu", name: "body", widget: "markdown", default: "## En quoi consiste la bourse ?\n## Quels sont les critères de la bourse ?\n## Comment postuler ?\n"}
       - {label: "Mots clés", name: "tags", widget: "list", required: false}
       - {label: "Image principale de l’article", name: "thumbnail", widget: "image"}
       - {label: "Crédits de l’image principale", name: "thumbnailCredits", widget: "text", required: false}
-      - {label: "Date d'ouverture de candidature", name: "startDate", widget: "date", required: false}
+      - {label: "Date d'ouverture de candidature", name: "startDate", widget: "datetime", type: "date", required: false}
+      - {label: "Page officielle", name: "sourceUrl", widget: "string", required: false, hint: "Adresse https du site de l'organisme"}
+      - {label: "Vérifié le", name: "verifiedAt", widget: "datetime", type: "date", required: false}
+      - {label: "Revient chaque année", name: "recurring", widget: "boolean", required: false}
       - label: Cycles visées
         name: levels
         widget: select
         multiple: true
-        default: all
+        default: [all]
         options:
           - label: Doctorat
             value: postgraduate

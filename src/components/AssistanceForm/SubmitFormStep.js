@@ -18,11 +18,6 @@ import HtmlContent from '../HtmlContent';
 // Store
 import {useAssistanceFormStore} from './store';
 
-// Config
-import config from '../../../config';
-
-const {contactFormEndpoint} = config;
-
 // Constants
 import Steps from './steps';
 import {AssistanceTypes} from '../../constants/assistance';
@@ -33,7 +28,7 @@ import analyticsPushEvent from '../../utils/push-analytics-event';
 import StepActions from './StepActions';
 import StepForm from './StepForm';
 import subscribeToNewsletter from '../../utils/subscribe-to-newsletter';
-import {submitAssistanceRequest, trackInformationRequest} from './utils';
+import {trackInformationRequest} from './utils';
 
 const getCheckedClassName = (currentValue, expectedValue) =>
   currentValue === expectedValue
@@ -70,16 +65,6 @@ const SubmitFormStep = ({onNextStep, onRestart}) => {
   const messageTranslationKey = aboutCandidate.phone
     ? 'assistance-form.steps.submit-form.assistance-request-message-with-phone'
     : 'assistance-form.steps.submit-form.assistance-request-message';
-
-  const submitAssistance = async (message) => {
-    await submitAssistanceRequest({
-      endpoint: contactFormEndpoint,
-      message,
-      name,
-      email: aboutCandidate.email,
-      link: getCurrentUrl()
-    });
-  };
 
   const {
     register,

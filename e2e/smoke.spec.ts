@@ -5,7 +5,7 @@ import {fetchRequest, signIn, uniqueEmail} from './helpers';
 test('health probe answers without touching the database', async ({request}) => {
   const response = await request.get('/api/requests/health');
   expect(response.status()).toBe(200);
-  expect(await response.json()).toEqual({ok: true});
+  expect(await response.json()).toMatchObject({ok: true});
 });
 
 test('the console is private: anonymous visitors are sent to the login page', async ({page}) => {

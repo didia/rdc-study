@@ -52,6 +52,8 @@ export default function GlobalError({
               Une erreur est survenue
             </h1>
             <p>La page a rencontré un problème inattendu. Vous pouvez revenir à l&apos;accueil et réessayer.</p>
+            {/* The router is not available here: this page replaces the root layout. */}
+            {/* oxlint-disable-next-line nextjs/no-html-link-for-pages */}
             <a
               href="/"
               style={{

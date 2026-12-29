@@ -25,7 +25,7 @@ const OPTIONS = [
 ];
 
 export const YesNoField = ({label, name, options, onChange}) => {
-  const {register, setValue, watch} = useFormContext();
+  const {setValue, watch} = useFormContext();
   const value = watch(name);
 
   const handleChange = (event) => {

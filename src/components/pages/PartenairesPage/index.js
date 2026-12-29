@@ -38,8 +38,8 @@ const PartenairesPage = () => {
   return (
     <GenericPage page={page}>
       <div>
-        {PARTNER_LINK.map((item, index) => (
-          <h2>
+        {PARTNER_LINK.map((item) => (
+          <h2 key={item.to}>
             <FormattedMessage id={item.labelKey}>{(text) => <Link href={item.to}>{text}</Link>}</FormattedMessage>
           </h2>
         ))}

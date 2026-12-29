@@ -398,6 +398,8 @@
   "site.scholarship.facts.country": "Pays",
   "site.scholarship.facts.level": "Niveau",
   "site.scholarship.facts.deadline": "Date limite",
+  "site.scholarship.verified": "Informations vérifiées le {date}.",
+  "site.scholarship.source": "Voir le site officiel",
   "site.scholarship.note": "NB: Vérifiez toujours les informations sur le site officiel de l’organisme. Une bourse ne se paie jamais.",
   "site.faq.eyebrow": "FAQ",
   "site.faq.title": "Questions fréquentes",

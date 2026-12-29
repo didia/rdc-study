@@ -1,0 +1,25 @@
+name: Site monitor
+
+# After each merge (once Netlify serves the new version) and twice a day: public pages, console sign-in page, health
+# route and scheduled jobs. GitHub emails the owner when a scheduled run fails. No secret, read-only.
+
+on:
+  push:
+    branches: [master]
+  schedule:
+    - cron: '20 6,18 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: node scripts/smoke.mjs https://www.rdcetudes.com ${{ github.event_name == 'push' && github.sha || '' }}

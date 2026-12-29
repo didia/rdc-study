@@ -1,12 +1,18 @@
-# CMS sign-in without Netlify Identity
+# Content editor sign-in
 
-The content editor (Sveltia CMS at `/cms`) currently signs in through **Netlify Identity + Git Gateway**
-(`backend: git-gateway` in `public/cms/config.yml`). Netlify has deprecated both, so this can stop working without
-warning. The replacement keeps the same editor and the same editorial workflow (one pull request per change) but signs
-editors in with **GitHub**.
+The content editor (Sveltia CMS at `/cms`) signs editors in with **GitHub** and opens one pull request per change.
+It used Netlify Identity and Git Gateway until December 2026; Sveltia dropped that backend and the editor stopped
+working. The CMS version is now pinned in `public/cms/index.html`.
 
-> The console (`/admin`) and the CMS (`/cms`) therefore use two different logins. A true single sign-on between a
-> git-backed CMS and Supabase would need a custom OAuth bridge; for a team this size it is not worth it.
+## Signing in today
+
+1. The editor needs a GitHub account with **Write** access to the repository.
+2. On `/cms`, choose *Sign In with Token* and paste a fine-grained token limited to this repository, with
+   *Contents* and *Pull requests* in read and write.
+
+The steps below replace the token with a "Sign in with GitHub" button.
+
+> The console (`/admin`) and the CMS (`/cms`) use two different logins.
 
 ## One-time setup
 
@@ -20,18 +26,7 @@ editors in with **GitHub**.
 3. **Collaborators**: every editor needs a GitHub account added to the repository (*Settings → Collaborators*).
    Minimum permission for the editorial workflow: **Write** (it creates branches and pull requests). Prefer giving
    editors Write and keeping `master` protected so nothing is published without the PR being merged.
-4. In `public/cms/config.yml` replace the backend block:
-
-   ```yaml
-   backend:
-     name: github
-     repo: didia/rdc-study
-     branch: master
-     base_url: https://<authenticator-host>
-     squash_merges: true
-   ```
-
-   (Remove `accept_roles` and `git-gateway`.)
+4. In `public/cms/config.yml` add `base_url: https://<authenticator-host>` under `backend`.
 
 ## Dry run before switching everyone
 
@@ -41,10 +36,8 @@ existing guide, delete a draft. Check the PRs appear (the console's *Contenu* pa
 
 ## Switching over
 
-1. Merge the config change, ask each editor to sign in once with GitHub.
-2. When everyone has, disable Identity: Netlify → Site configuration → Identity → *Disable*. Remove any
-   `netlify-identity-widget` script from pages if present.
-3. Rollback: revert the config change (Identity stays enabled until step 2).
+1. Merge the change, ask each editor to sign in once with the button.
+2. Netlify, Site configuration, Identity: *Disable*. Nothing uses it any more.
 
 ## Read-only integrations used by the console
 

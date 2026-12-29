@@ -35,6 +35,7 @@ export default async function ContentPage() {
     <>
       <div className={styles.pageHeader}>
         <h1>{t('admin.content.title')}</h1>
+        {/* oxlint-disable-next-line nextjs/no-html-link-for-pages -- a static page outside the router */}
         <a href="/cms" className={styles.button}>{t('admin.content.open-cms')} ↗</a>
       </div>
 

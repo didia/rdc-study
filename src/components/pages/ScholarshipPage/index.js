@@ -56,6 +56,19 @@ const ScholarshipPage = ({scholarship, otherScholarships}) => {
 
             <HtmlContent content={scholarship.content} />
 
+            {scholarship.sourceUrl && (
+              <p className={ui.meta} style={{marginTop: 24}}>
+                {scholarship.verifiedAt &&
+                  `${intl.formatMessage(
+                    {id: 'site.scholarship.verified'},
+                    // UTC: a date without a time must not move to the day before.
+                    {date: intl.formatDate(scholarship.verifiedAt, {day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC'})}
+                  )} `}
+                <a href={scholarship.sourceUrl} target="_blank" rel="noopener noreferrer">
+                  {t('source')}
+                </a>
+              </p>
+            )}
             <p className={ui.meta} style={{marginTop: 24}}>
               {t('note')}
             </p>
