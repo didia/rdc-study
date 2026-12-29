@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(32);
+select plan(34);
 
 insert into auth.users (id, instance_id, aud, role, email) values
   ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'ra@test.local'),
@@ -88,6 +88,11 @@ select is((select count(*)::int from public.storage_delete_queue where path = 'r
   'the document path is queued in the same transaction that deletes the row');
 select public.ack_storage_deletes(array['request/20000000-0000-0000-0000-0000000000a1/p-passport.pdf']);
 select is((select count(*)::int from public.storage_delete_queue where path = 'request/20000000-0000-0000-0000-0000000000a1/p-passport.pdf'), 0, 'acknowledging removes it from the queue');
+-- An upload that was interrupted before its document row was written.
+insert into storage.objects (bucket_id, name) values
+  ('request-docs', 'request/20000000-0000-0000-0000-0000000000a1/lost.pdf'), ('request-docs', 'request/20000000-0000-0000-0000-0000000000a2/kept.pdf');
+select is('request/20000000-0000-0000-0000-0000000000a1/lost.pdf' = any(public.fn_storage_delete_queue()), true, 'a file without a row goes with its anonymised client');
+select is('request/20000000-0000-0000-0000-0000000000a2/kept.pdf' = any(public.fn_storage_delete_queue()), false, 'the files of other clients stay');
 
 select pg_temp.act_as('00000000-0000-0000-0000-0000000000a1');
 select is(public.anonymise_client('10000000-0000-0000-0000-0000000000a1'), '{}'::text[], 'anonymising twice is a no-op');

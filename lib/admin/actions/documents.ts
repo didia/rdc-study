@@ -44,7 +44,7 @@ export async function registerDocument(input: z.infer<typeof registerSchema>): P
     uploaded_by: user.id,
   });
   // Everything about an anonymised client goes. Any other refusal leaves the file: its path came from the browser.
-  if (error?.message === 'This client was anonymised') await discardFile(path);
+  if (error?.message === 'This client was anonymised') await discardFile(supabase, path);
   refresh(requestId);
   return error ? {error: t('admin.documents.register-failed')} : {};
 }

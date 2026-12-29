@@ -30,7 +30,8 @@ Protocol). Plan and reasons: `specs/todo/ai-first-2027.md`.
    under "À terminer" and blocks a second one until a person says how it ended.
    The link disappears if the client or their contact changes after the approval. A contract or a receipt is made from the
    exact values that were approved (`ai_document_inputs`), returned by the database at that moment.
-   A document can no longer be added for an anonymised client, and a refused PDF is removed.
+   A document can no longer be added for an anonymised client, and a refused PDF is removed. Anonymising
+   also deletes files that were sent but never registered.
    Lock order everywhere: clients, then requests, then proposals. An anonymised client loses their proposals and gets no new
    one.
 6. Content proposed by an assistant stays **private** in the proposal. The public GitHub pull request is opened only when a

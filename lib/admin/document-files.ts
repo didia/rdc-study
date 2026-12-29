@@ -1,8 +1,8 @@
 import 'server-only';
 import {randomUUID} from 'crypto';
+import * as Sentry from '@sentry/nextjs';
 
 import type {requireStaff} from './auth';
-import {createSupabaseServiceClient} from './db/server';
 import {packageLabel} from './catalogue';
 import {documentPath, receiptBlocker} from './documents';
 import type {FormState} from './form-state';
@@ -24,13 +24,13 @@ export type DocumentInputs = {
   payment: {kind: string; amount_cents: number; currency: string; method: string; external_ref: string | null; paid_at: string; voided_at: string | null} | null;
 };
 
-// If the file cannot be removed now, the retention job does it.
-export async function discardFile(path: string) {
-  const db = createSupabaseServiceClient();
-  const {error} = await db.storage.from('request-docs').remove([path]);
-  if (!error) return;
-  const {error: queueError} = await db.from('storage_delete_queue').upsert({path});
-  if (queueError) throw new Error('A refused document could not be removed');
+/**
+ * With the person's own rights, never the service key: the bucket refuses to delete a file that has a document row
+ * (policy request_docs_cleanup). What stays behind is seen only by whoever sent it, and goes when the client is anonymised.
+ */
+export async function discardFile(supabase: Staff['supabase'], path: string) {
+  const {error} = await supabase.storage.from('request-docs').remove([path]);
+  if (error) Sentry.captureException(error, {tags: {area: 'documents'}});
 }
 
 // The database answered (a SQLSTATE always holds a digit). Anything else, such as a lost connection, says nothing about
@@ -70,7 +70,7 @@ async function storePdf(
     mime_type: 'application/pdf',
     size_bytes: bytes.length,
     uploaded_by: ctx.user.id,
-  }), () => discardFile(path));
+  }), () => discardFile(ctx.supabase, path));
   return registered ? null : t('admin.documents.register-failed');
 }
 

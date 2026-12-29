@@ -951,6 +951,23 @@ revoke all on function public.document_client_guard() from public, anon, authent
 create trigger a_document_client_guard after insert on public.request_documents
   for each row execute function public.document_client_guard();
 
+-- The files to delete: those queued, and every file still stored for an anonymised client, even one that never got its row
+-- (an upload interrupted before it was registered).
+create or replace function public.fn_storage_delete_queue() returns text[]
+language plpgsql security definer set search_path = '' as $$
+begin
+  if auth.uid() is not null and public.staff_role() is distinct from 'admin' then
+    raise exception 'Only an admin can read the deletion queue' using errcode = '42501';
+  end if;
+  return coalesce((select array_agg(x.path) from (
+    select q.path from public.storage_delete_queue q
+    union
+    select o.name from public.clients c join public.service_requests r on r.client_id = c.id
+      join storage.objects o on o.bucket_id = 'request-docs' and o.name like 'request/' || r.id || '/%'
+     where c.anonymised_at is not null) x), '{}');
+end;
+$$;
+
 create policy ai_settings_select on public.ai_settings for select to authenticated using (public.staff_role() is not null);
 create policy ai_access_select on public.ai_access for select to authenticated using (public.staff_role() = 'admin' or staff_id = auth.uid());
 create policy ai_grants_select on public.ai_grants for select to authenticated

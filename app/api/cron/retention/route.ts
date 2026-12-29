@@ -4,7 +4,7 @@ import {NextResponse, type NextRequest} from 'next/server';
 import {createSupabaseServiceClient} from '@/lib/admin/db/server';
 import {isAdminConfigured} from '@/lib/admin/env';
 import {recordJob} from '@/lib/admin/jobs';
-import {getRetentionSettings, retentionFailed, runRetention} from '@/lib/admin/retention';
+import {drainStorageQueue, getRetentionSettings, retentionFailed, runRetention} from '@/lib/admin/retention';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -34,8 +34,10 @@ async function sweep(service: ReturnType<typeof createSupabaseServiceClient>) {
   if (!auto) {
     const {data, error} = await service.rpc('fn_retention_candidates', {p_months: months});
     if (error) throw error;
-    await service.from('audit_events').insert({type: 'retention_dry_run', metadata: {months, candidates: (data ?? []).length}});
-    return NextResponse.json({ok: true, dryRun: true, candidates: (data ?? []).length});
+    // Nobody is anonymised, but the files of those a person already anonymised must go.
+    const files = await drainStorageQueue(service);
+    await service.from('audit_events').insert({type: 'retention_dry_run', metadata: {months, candidates: (data ?? []).length, ...files}});
+    return NextResponse.json({ok: files.failed === 0, dryRun: true, candidates: (data ?? []).length, ...files}, {status: files.failed ? 500 : 200});
   }
   const result = await runRetention(service, months);
   await service.from('audit_events').insert({type: 'retention_run', metadata: {months, ...result}});
