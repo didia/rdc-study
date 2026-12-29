@@ -17,6 +17,7 @@ const NAV: {href: string; label: string; adminOnly?: boolean; minRole?: 'agent';
   {href: '/admin/clients', label: 'admin.nav.clients', hideForMentor: true},
   {href: '/admin/tarifs', label: 'admin.nav.prices'},
   {href: '/admin/contenu', label: 'admin.nav.content'},
+  {href: '/admin/ia', label: 'admin.nav.ai', minRole: 'agent'},
   {href: '/admin/modeles', label: 'admin.nav.templates', adminOnly: true},
   {href: '/admin/parametres', label: 'admin.nav.settings', adminOnly: true},
   {href: '/admin/audit', label: 'admin.nav.audit', adminOnly: true},

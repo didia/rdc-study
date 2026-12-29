@@ -8,7 +8,7 @@
 # after `supabase db reset`). Usage: npm run db:test:concurrency
 set -euo pipefail
 
-DB_CONTAINER="supabase_db_$(sed -n 's/^project_id *= *"\(.*\)"/\1/p' "$(dirname "$0")/../../config.toml")"
+DB_CONTAINER="${DB_CONTAINER:-supabase_db_$(sed -n 's/^project_id *= *"\(.*\)"/\1/p' "$(dirname "$0")/../../config.toml")}"
 A=00000000-0000-0000-0000-0000000000c1
 B=00000000-0000-0000-0000-0000000000c2
 psql_() { docker exec -i "$DB_CONTAINER" psql -U postgres -qAt "$@"; }

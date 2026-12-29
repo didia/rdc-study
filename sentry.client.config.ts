@@ -7,4 +7,5 @@ Sentry.init({
   enabled: process.env.NODE_ENV === 'production',
   tracesSampleRate: 0.1,
   beforeSend: scrubSensitiveEvent,
+  beforeSendTransaction: scrubSensitiveEvent,
 });

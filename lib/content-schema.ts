@@ -39,7 +39,7 @@ export const scholarshipSchema = z.looseObject({
 });
 
 export const articleSchema = z.looseObject({...common, date});
-export const guideSchema = z.looseObject({...common, slug: text(200), updated: optional(date), sourceUrl: optional(officialUrl)});
+export const guideSchema = z.looseObject({...common, slug: text(200), updated: optional(date), sourceUrl: optional(officialUrl), reviewedAt: optional(date)});
 
 export const CONTENT_SCHEMAS = {scholarships: scholarshipSchema, articles: articleSchema, guides: guideSchema} as const;
 export type ContentCollection = keyof typeof CONTENT_SCHEMAS;

@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(31);
+select plan(37);
 
 insert into auth.users (id, instance_id, aud, role, email) values
   ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'ra@test.local'),
@@ -32,6 +32,10 @@ insert into public.payments (request_id, kind, amount_cents, method, paid_at, re
 insert into public.request_documents (request_id, kind, storage_path, file_name, uploaded_by)
   values ('20000000-0000-0000-0000-0000000000a1', 'client_document', 'request/20000000-0000-0000-0000-0000000000a1/p-passport.pdf', 'passport.pdf', '00000000-0000-0000-0000-0000000000a1');
 
+-- The sweep runs with this role, not as the owner of the database.
+set local role service_role;
+select lives_ok($$select * from public.fn_retention_candidates(24)$$, 'the scheduled sweep can list the candidates');
+reset role;
 select results_eq($$select client_id from public.fn_retention_candidates(24)$$, $$values ('10000000-0000-0000-0000-0000000000a1'::uuid)$$,
   'the dry run lists exactly the client whose requests are all closed for over 24 months');
 
@@ -84,6 +88,20 @@ select is((select count(*)::int from public.storage_delete_queue where path = 'r
   'the document path is queued in the same transaction that deletes the row');
 select public.ack_storage_deletes(array['request/20000000-0000-0000-0000-0000000000a1/p-passport.pdf']);
 select is((select count(*)::int from public.storage_delete_queue where path = 'request/20000000-0000-0000-0000-0000000000a1/p-passport.pdf'), 0, 'acknowledging removes it from the queue');
+-- An upload that was interrupted before its document row was written.
+insert into storage.objects (bucket_id, name) values
+  ('request-docs', 'request/20000000-0000-0000-0000-0000000000a1/lost.pdf'), ('request-docs', 'request/20000000-0000-0000-0000-0000000000a2/kept.pdf');
+select is('request/20000000-0000-0000-0000-0000000000a1/lost.pdf' = any(public.fn_storage_delete_queue()), true, 'a file without a row goes with its anonymised client');
+select is('request/20000000-0000-0000-0000-0000000000a2/kept.pdf' = any(public.fn_storage_delete_queue()), false, 'the files of other clients stay');
+select throws_ok($$update public.service_requests set client_id = '10000000-0000-0000-0000-0000000000a1' where id = '20000000-0000-0000-0000-0000000000a2'$$, 'P0001', 'This client was anonymised', 'a request cannot move to an anonymised client');
+select throws_ok($$update public.service_requests set client_id = '10000000-0000-0000-0000-0000000000a2' where id = '20000000-0000-0000-0000-0000000000a1'$$, 'P0001', 'This client was anonymised', 'nor away from one');
+-- Even if a row were there (forced here), its file would stay.
+set local session_replication_role = replica;
+insert into public.request_documents (request_id, kind, storage_path, file_name) values
+  ('20000000-0000-0000-0000-0000000000a1', 'other', 'request/20000000-0000-0000-0000-0000000000a1/lost.pdf', 'lost.pdf');
+set local session_replication_role = origin;
+select is('request/20000000-0000-0000-0000-0000000000a1/lost.pdf' = any(public.fn_storage_delete_queue()), false, 'a file that a document points to is never deleted here');
+delete from public.request_documents where storage_path like '%/lost.pdf';
 
 select pg_temp.act_as('00000000-0000-0000-0000-0000000000a1');
 select is(public.anonymise_client('10000000-0000-0000-0000-0000000000a1'), '{}'::text[], 'anonymising twice is a no-op');

@@ -1,10 +1,10 @@
 import type {ErrorEvent} from '@sentry/nextjs';
 
-const SENSITIVE_PATHS = ['/admin', '/api/requests'];
+const SENSITIVE_PATHS = ['/admin', '/api/requests', '/api/mcp', '/api/ai', '/api/cron'];
 
 // Headers that carry credentials (dropped) or a URL that can echo the query string (stripped).
 const DROPPED_HEADERS = new Set(['cookie', 'set-cookie', 'authorization', 'proxy-authorization']);
-const URL_HEADERS = new Set(['referer', 'referrer', 'origin', 'location', 'x-forwarded-url', 'x-original-url']);
+const URL_HEADERS = new Set(['referer', 'referrer', 'origin', 'location', 'x-forwarded-url', 'x-original-url', 'x-admin-path']);
 const URL_BREADCRUMB_KEYS = ['url', 'from', 'to'];
 
 // Query strings and fragments carry search terms (emails, names) and one-time auth tokens.
@@ -22,7 +22,16 @@ function scrubUrlFields(bag: Record<string, unknown> | undefined) {
 // Personal data (names, emails, phones, immigration intent) must not end up in Sentry: drop
 // request bodies, cookies and credentials, and strip query strings from every URL the event
 // carries (request URL, URL-bearing headers, breadcrumbs) for the console and the intake route.
-export function scrubSensitiveEvent<T extends ErrorEvent>(event: T): T {
+function scrubAttributes(attributes: Record<string, unknown> | undefined) {
+  if (!attributes) return;
+  for (const key of Object.keys(attributes)) {
+    if (/body|query|header|cookie|user|fragment/i.test(key)) delete attributes[key];
+    else if (typeof attributes[key] === 'string') attributes[key] = stripQuery(attributes[key] as string);
+  }
+}
+
+type Scrubbed = Pick<ErrorEvent, 'request' | 'breadcrumbs' | 'user' | 'contexts'> & {transaction?: string; spans?: {description?: string; data?: Record<string, unknown>}[]};
+export function scrubSensitiveEvent<T extends Scrubbed>(event: T): T {
   const url = event.request?.url ?? '';
   let pathname = '';
   try {
@@ -48,5 +57,12 @@ export function scrubSensitiveEvent<T extends ErrorEvent>(event: T): T {
   }
   for (const crumb of event.breadcrumbs ?? []) scrubUrlFields(crumb.data);
   delete event.user;
+  // Traces repeat the request in the attributes of their root span, and what it called (our database, GitHub) in the others.
+  scrubAttributes(event.contexts?.trace?.data as Record<string, unknown> | undefined);
+  if (event.transaction) event.transaction = stripQuery(event.transaction);
+  for (const span of event.spans ?? []) {
+    scrubAttributes(span.data);
+    if (span.description) span.description = stripQuery(span.description);
+  }
   return event;
 }

@@ -11,6 +11,8 @@ export async function middleware(request: NextRequest) {
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set('x-nonce', nonce);
   requestHeaders.set('Content-Security-Policy', csp);
+  // Where the person wanted to go, so that the second factor page can send them there.
+  requestHeaders.set('x-admin-path', request.nextUrl.pathname + request.nextUrl.search);
 
   const response = await updateSession(request, requestHeaders);
   response.headers.set('Content-Security-Policy', csp);

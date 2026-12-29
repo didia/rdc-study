@@ -11,6 +11,8 @@ const nextConfig = {
   // The console and the intake route read Markdown content (data/**) at request time: ship it with the functions.
   outputFileTracingIncludes: {
     '/admin/**': ['./data/assistance-packages/**/*', './data/articles/**/*', './data/guides/**/*', './data/scholarships/**/*'],
+    '/api/mcp': ['./data/**/*', './public/images/uploads/*', './documentation/playbooks/*'],
+    '/api/cron/digest': ['./data/scholarships/**/*', './data/articles/**/*', './data/guides/**/*'],
     '/api/requests': ['./data/assistance-packages/**/*'],
   },
 
