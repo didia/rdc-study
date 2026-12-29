@@ -33,13 +33,19 @@
 
 ## Roll-out switches
 
-| Switch | Where | Default |
-|--------|-------|---------|
-| Store website requests | `ADMIN_INTAKE_ENABLED` (Netlify) | on; `false` = legacy email only |
-| Second factor mandatory | `/admin/parametres` → Sécurité | off until every admin/agent has enrolled |
-| Round-robin assignment | `/admin/parametres` | off |
-| Automatic retention | `/admin/confidentialite` | off (dry run only) |
-| Emails and digest | `RESEND_API_KEY`, `NOTIFY_FROM`, `CRON_SECRET` | not configured = no email |
+Who may change them: an admin for the console, the owner for Netlify. "Expected" is the state once the console is in use.
+
+| Switch | Where | Default | Expected | Remove |
+|--------|-------|---------|----------|--------|
+| Store website requests | `ADMIN_INTAKE_ENABLED` (Netlify) | on; `false` = legacy email only | on | With the legacy email |
+| Track information requests | `NEXT_PUBLIC_TRACK_INFORMATION_REQUESTS` (Netlify, needs a new build) | on; `false` = off | on | With the legacy email |
+| Second factor mandatory | `/admin/parametres` → Sécurité | off until every admin/agent has enrolled | on | Never |
+| Round-robin assignment | `/admin/parametres` | off | off while one person answers | Never |
+| Automatic retention | `/admin/confidentialite` | off (dry run only) | on after one dry run is checked | Never |
+| Emails and digest | `RESEND_API_KEY`, `NOTIFY_FROM`, `CRON_SECRET` | not configured = no email | configured | Never |
+| AI assistants | `/admin/ia`, and `SUPABASE_JWT_SECRET` or `SUPABASE_JWT_PRIVATE_JWK` (Netlify) | off | on after the privacy text is published | Never |
+| AI direct actions | `/admin/ia` | off | on after gate B of the plan | Never |
+| Publishing proposed content | `GITHUB_CONTENT_TOKEN` (Netlify) | absent = refused | present | Never |
 
 ## Cleaning up once the console is trusted
 

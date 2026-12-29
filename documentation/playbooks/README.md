@@ -12,4 +12,5 @@ answers go to the staff.
 | `revue-semaine` | Monday |
 | `veille-bourses` | Weekly, in a session of its own, from this repository |
 | `revue-guides` | Weekly, one page, in a session of its own, from this repository |
+| `backlog` | When `ready-agent` issues are waiting, one at a time, from this repository |
 | `incident` | Something is broken |
