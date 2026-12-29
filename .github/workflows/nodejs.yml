@@ -43,7 +43,7 @@ jobs:
 
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 2.106.0 # same as local; v3 renames config sections
 
       - name: Start local Supabase (applies migrations)
         run: supabase db start
@@ -70,7 +70,7 @@ jobs:
 
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 2.106.0 # same as local; v3 renames config sections
 
       - name: Start local Supabase (auth, storage, API only)
         run: supabase start -x studio,imgproxy,realtime,edge-runtime,logflare,vector,supavisor,postgres-meta
